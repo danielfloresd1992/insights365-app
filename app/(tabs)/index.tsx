@@ -1,12 +1,6 @@
-import ComingSoon from '@/components/ComingSoon';
+import LivePager from '@/components/live/LivePager'
 
-// EN VIVO: la pestaña de arranque
+// EN VIVO: la pestaña de arranque, con dos secciones deslizables (Alertas en vivo y Croquis)
 export default function LiveScreen() {
-  return (
-    <ComingSoon
-      title='En vivo'
-      text='Lo que pasa ahora en cada local: las mesas ocupadas, las demoras y las alertas del turno.'
-      from='/en-vivo'
-    />
-  );
+  return <LivePager />
 }

@@ -1,6 +1,8 @@
 import { configureStore, createListenerMiddleware } from '@reduxjs/toolkit'
 import { clearSessionCookie } from '@/libs/cookieJar'
+import { socket } from '@/libs/socket'
 import { establishmentsSlice, loadEstablishments } from './slices/establishments.slice'
+import { reportFocusSlice } from './slices/reportFocus.slice'
 import { sessionSlice, signedIn, signedOut } from './slices/session.slice'
 
 /*  EL ESTADO GLOBAL (Redux Toolkit), como en insights365 (src/store/index.ts)
@@ -17,6 +19,7 @@ export const store = configureStore({
   reducer: {
     session: sessionSlice.reducer,
     establishments: establishmentsSlice.reducer,
+    reportFocus: reportFocusSlice.reducer,
   },
   middleware: getDefaultMiddleware => getDefaultMiddleware().prepend(listener.middleware),
 })
@@ -32,10 +35,11 @@ listener.startListening.withTypes<RootState, AppDispatch>()({
   },
 })
 
-// Al cerrarse la sesión (salir, o la API dijo 401) el teléfono olvida su cookie: no se vuelve a mandar una que no vale
+// Al cerrarse la sesión (salir, o la API dijo 401) el teléfono olvida su cookie y desconecta el socket
 listener.startListening.withTypes<RootState, AppDispatch>()({
   actionCreator: signedOut,
   effect: () => {
     clearSessionCookie()
+    if (socket.connected) socket.disconnect()
   },
 })

@@ -56,6 +56,8 @@ export default function TabLayout() {
           name={tab.name}
           options={{
             title: tab.title,
+            // Reportes integra «Por turno | Semanal» en su propia cabecera superior junto al avatar
+            ...(tab.name === 'reportes' ? { headerShown: false } : {}),
             // 24, la medida de Material para la barra de navegación
             tabBarIcon: ({ color }) => <SymbolView name={tab.icon} tintColor={color} size={24} />,
           }}

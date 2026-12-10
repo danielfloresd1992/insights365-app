@@ -1,12 +1,6 @@
-import ComingSoon from '@/components/ComingSoon';
+import InboxScreen from '@/components/inbox/InboxScreen'
 
-// AVISOS: la bandeja de alertas, y donde se encienden los avisos del teléfono
-export default function NoticesScreen() {
-  return (
-    <ComingSoon
-      title='Avisos'
-      text='Las demoras, las incidencias y los reportes nuevos de tus locales, con aviso en el teléfono aunque la app esté cerrada.'
-      from='la bandeja de avisos'
-    />
-  );
+// AVISOS: reportes nuevos, demoras e incidencias despachados con patrón estrategia
+export default function AlertsScreen() {
+  return <InboxScreen />
 }
