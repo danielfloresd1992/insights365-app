@@ -1,39 +1,44 @@
-import { ScrollViewStyleReset } from 'expo-router/html';
+import { ScrollViewStyleReset, useServerDocumentContext } from 'expo-router/html';
 import type { ReactNode } from 'react';
 
-// This file is web-only and used to configure the root HTML for every
-// web page during static rendering.
-// The contents of this function only run in Node.js environments and
-// do not have access to the DOM or browser APIs.
+// Solo web: el HTML raíz de cada página al renderizar en el servidor. Corre en
+// Node, sin DOM.
+//
+// En el SDK 58 Expo ya no pega el bundle ni los estilos en el texto del HTML:
+// los pasa por useServerDocumentContext y este archivo tiene que pintarlos.
+// La plantilla de create-expo-app no lo hacía y la página no hidrataba (sin
+// script ni estilos de react-native-web). Es lo mismo que hace el Html de serie
+// de @expo/router-server, con el idioma y el fondo de la app.
 export default function Root({ children }: { children: ReactNode }) {
+  const { bodyAttributes, bodyNodes, htmlAttributes, headNodes } = useServerDocumentContext();
   return (
-    <html lang="en">
+    <html lang="es" {...htmlAttributes}>
       <head>
         <meta charSet="utf-8" />
         <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
         <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
 
-        {/*
-          Disable body scrolling on web. This makes ScrollView components work closer to how they do on native.
-          However, body scrolling is often nice to have for mobile web. If you want to enable it, remove this line.
-        */}
+        {/* Sin scroll del body en web, para que ScrollView se porte como en el móvil. */}
         <ScrollViewStyleReset />
 
-        {/* Using raw CSS styles as an escape-hatch to ensure the background color never flickers in dark-mode. */}
+        {/* El fondo va en CSS crudo para que no parpadee al cargar en oscuro. */}
         <style dangerouslySetInnerHTML={{ __html: responsiveBackground }} />
-        {/* Add any additional <head> elements that you want globally available on web... */}
+        {headNodes}
       </head>
-      <body>{children}</body>
+      <body {...bodyAttributes}>
+        {children}
+        {bodyNodes}
+      </body>
     </html>
   );
 }
 
 const responsiveBackground = `
 body {
-  background-color: #fff;
+  background-color: #f4eee1;
 }
 @media (prefers-color-scheme: dark) {
   body {
-    background-color: #000;
+    background-color: #1c1913;
   }
 }`;

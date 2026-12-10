@@ -1,8 +1,13 @@
 /**
- * Learn more about Light and Dark modes:
- * https://docs.expo.io/guides/color-schemes/
+ * Text y View con los colores de la casa (constants/Colors.ts) según el tema claro u oscuro del teléfono.
+ * https://docs.expo.dev/develop/user-interface/color-themes/
  */
-import { Text as DefaultText, View as DefaultView } from 'react-native';
+import {
+  Text as DefaultText,
+  View as DefaultView,
+  type TextProps as DefaultTextProps,
+  type ViewProps as DefaultViewProps,
+} from 'react-native';
 
 import { useColorScheme } from './useColorScheme';
 
@@ -13,8 +18,9 @@ type ThemeProps = {
   darkColor?: string;
 };
 
-export type TextProps = ThemeProps & DefaultText['props'];
-export type ViewProps = ThemeProps & DefaultView['props'];
+// Las props de Text y View de React Native: en la 0.88 son funciones, y `DefaultText['props']` de la plantilla ya no existe
+export type TextProps = ThemeProps & DefaultTextProps;
+export type ViewProps = ThemeProps & DefaultViewProps;
 
 export function useThemeColor(
   props: { light?: string; dark?: string },

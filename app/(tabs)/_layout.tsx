@@ -1,70 +1,66 @@
-import { SymbolView } from 'expo-symbols';
-import { Link, Tabs } from 'expo-router';
-import { Platform, Pressable } from 'react-native';
+import { SymbolView, type SymbolViewProps } from 'expo-symbols';
+import { Tabs } from 'expo-router';
+import { Platform } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import AccountButton from '@/components/AccountButton';
 import Colors from '@/constants/Colors';
 import { useColorScheme } from '@/components/useColorScheme';
 import { useClientOnlyValue } from '@/components/useClientOnlyValue';
 
+/*  LAS CUATRO PESTAÑAS
+ *
+ *  Las secciones del portal web que tienen sentido en el teléfono: En vivo (/en-vivo, la de arranque, como el
+ *  start_url de la web instalable), Analítica (/analitica), Reportes (/reportes y /reportes-turno) y Avisos (la bandeja
+ *  de alertas). Cada icono: SF Symbols en iPhone y Material Symbols en Android y en la web.
+ */
+
+type IconName = SymbolViewProps['name'];
+
+// TABS = «cada pestaña»: el archivo de su pantalla, su nombre y su icono
+const TABS: { name: string; title: string; icon: IconName }[] = [
+  { name: 'index', title: 'En vivo', icon: { ios: 'dot.radiowaves.left.and.right', android: 'sensors', web: 'sensors' } },
+  { name: 'analitica', title: 'Analítica', icon: { ios: 'chart.xyaxis.line', android: 'insights', web: 'insights' } },
+  { name: 'reportes', title: 'Reportes', icon: { ios: 'doc.text', android: 'description', web: 'description' } },
+  { name: 'avisos', title: 'Avisos', icon: { ios: 'bell', android: 'notifications', web: 'notifications' } },
+];
+
 export default function TabLayout() {
   const colorScheme = useColorScheme();
+  const palette = Colors[colorScheme];
+  const insets = useSafeAreaInsets();
 
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: Colors[colorScheme].tint,
-        // Disable the static render of the header on web
-        // to prevent a hydration error in React Navigation v6.
+        tabBarActiveTintColor: palette.tabIconSelected,
+        tabBarInactiveTintColor: palette.tabIconDefault,
+        // En la web la barra mide 49 px fijos (el alto de UIKit) y a la etiqueta le quedan 10 px: con la interlínea de
+        // las fuentes de escritorio salía cortada por abajo. Una altura fija sustituye a la calculada, así que lleva la
+        // zona segura sumada. En la app nativa la altura sigue siendo la de React Navigation.
+        tabBarStyle: [
+          { backgroundColor: palette.surface, borderTopColor: palette.line },
+          Platform.OS === 'web' && { height: 56 + insets.bottom },
+        ],
+        headerStyle: { backgroundColor: palette.page },
+        headerTintColor: palette.text,
+        headerShadowVisible: false,
+        // En la web, la cabecera no se pinta en el servidor: evita un error de hidratación de React Navigation
         headerShown: useClientOnlyValue(false, true),
+        // A la derecha, el círculo de quien está dentro: abre su cuenta, con «Cerrar sesión» (app/cuenta.tsx)
+        headerRight: () => <AccountButton />,
       }}>
-      <Tabs.Screen
-        name="index"
-        options={{
-          title: 'Tab One',
-          tabBarIcon: ({ color }) => (
-            <SymbolView
-              name={{
-                ios: 'chevron.left.forwardslash.chevron.right',
-                android: 'code',
-                web: 'code',
-              }}
-              tintColor={color}
-              size={28}
-            />
-          ),
-          headerRight: () => (
-            <Link href="/modal" asChild>
-              <Pressable style={{ marginRight: 15 }}>
-                {({ pressed }) => (
-                  <SymbolView
-                    name={{ ios: 'info.circle', android: 'info', web: 'info' }}
-                    size={25}
-                    tintColor={Colors[colorScheme].text}
-                    style={{ opacity: pressed ? 0.5 : 1 }}
-                  />
-                )}
-              </Pressable>
-            </Link>
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="two"
-        options={{
-          title: 'Tab Two',
-          tabBarIcon: ({ color }) => (
-            <SymbolView
-              name={{
-                ios: 'chevron.left.forwardslash.chevron.right',
-                android: 'code',
-                web: 'code',
-              }}
-              tintColor={color}
-              size={28}
-            />
-          ),
-        }}
-      />
+      {TABS.map(tab => (
+        <Tabs.Screen
+          key={tab.name}
+          name={tab.name}
+          options={{
+            title: tab.title,
+            // 24, la medida de Material para la barra de navegación
+            tabBarIcon: ({ color }) => <SymbolView name={tab.icon} tintColor={color} size={24} />,
+          }}
+        />
+      ))}
     </Tabs>
   );
 }

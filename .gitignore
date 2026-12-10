@@ -30,8 +30,10 @@ yarn-error.*
 .DS_Store
 *.pem
 
-# local env files
-.env*.local
+# Variables de entorno: solo el modelo (.env.example) va a git, como en insights365
+.env
+.env.*
+!.env.example
 
 # typescript
 *.tsbuildinfo
