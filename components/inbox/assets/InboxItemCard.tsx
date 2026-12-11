@@ -1,6 +1,8 @@
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native'
+import { Image, StyleSheet, Text, View } from 'react-native'
+import Animated, { FadeInDown, LinearTransition } from 'react-native-reanimated'
 import { ChevronRight } from 'lucide-react-native'
 import type { InboxNotification } from '@/ajax/inbox.ajax'
+import { PressScale } from '@/components/motion/AnimatedPrimitives'
 import Colors from '@/constants/Colors'
 import { useColorScheme } from '@/components/useColorScheme'
 import { presentNotification } from '../strategies'
@@ -25,18 +27,19 @@ export default function InboxItemCard({ item, whenLabel, onPress }: InboxItemCar
   const unread = !item.read
 
   return (
-    <Pressable
-      accessibilityRole='button'
-      onPress={() => onPress(item)}
-      style={({ pressed }) => [
-        styles.card,
-        {
-          backgroundColor: unread ? palette.surface : palette.ctl,
-          borderColor: unread ? palette.ring : palette.line,
-          opacity: pressed ? 0.82 : 1,
-        },
-      ]}
-    >
+    <Animated.View entering={FadeInDown.duration(220)} layout={LinearTransition.springify()}>
+      <PressScale
+        accessibilityRole='button'
+        scaleTo={0.98}
+        onPress={() => onPress(item)}
+        style={[
+          styles.card,
+          {
+            backgroundColor: unread ? palette.surface : palette.ctl,
+            borderColor: unread ? palette.ring : palette.line,
+          },
+        ]}
+      >
       <View style={styles.topRow}>
         <View style={[styles.iconBox, { backgroundColor: presentation.softBg }]}>
           <Icon size={17} color={accent} strokeWidth={2.2} />
@@ -68,7 +71,8 @@ export default function InboxItemCard({ item, whenLabel, onPress }: InboxItemCar
         <Text style={[styles.actionHint, { color: accent }]}>{presentation.actionHint}</Text>
         <ChevronRight size={15} color={accent} strokeWidth={2.2} />
       </View>
-    </Pressable>
+      </PressScale>
+    </Animated.View>
   )
 }
 

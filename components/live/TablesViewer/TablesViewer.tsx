@@ -1,12 +1,16 @@
 import { useMemo, useState } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import Animated, { FadeInDown } from 'react-native-reanimated'
+import Svg, { Circle } from 'react-native-svg'
 import { SymbolView, type SymbolViewProps } from 'expo-symbols'
+import { PressScale } from '@/components/motion/AnimatedPrimitives'
 import Colors from '@/constants/Colors'
 import { useColorScheme } from '@/components/useColorScheme'
+import { hapticLight, hapticSelection } from '@/libs/haptics'
 import { useAppDispatch, useAppSelector } from '@/store/hooks'
 import { loadEstablishments } from '@/store/slices/establishments.slice'
 import EstablishmentPickerModal from './assets/EstablishmentPickerModal'
-import FloorPlanStage from './assets/FloorPlanStage'
+import FloorPlanStage, { type PhaseFilter } from './assets/FloorPlanStage'
 import RotationCardModal from './assets/RotationCardModal'
 import {
   activityByTable,
@@ -19,20 +23,69 @@ import {
   tableKey,
   tablesOf,
   unplacedRotations,
+  type TablePhase,
 } from './hook/tableActivity'
 import { useFloorPlans } from './hook/useFloorPlans'
 import { useTableActivity } from './hook/useTableActivity'
 
-/*  EL VISOR DE MESAS / CROQUIS (segunda sección de la pantalla En vivo)
+/*  EL VISOR DE MESAS / CROQUIS — Propuesta B (Control de Sala)
  *
- *  Replica el diseño móvil de TablesViewer.tsx de insights365:
- *  - Arriba, selector de establecimiento con flechas anterior/siguiente a los lados (fuera del plano, sin tapar mesas).
- *  - Leyenda compacta de las fases del ciclo y rotaciones.
- *  - En medio, el croquis ocupando todo el alto disponible (FloorPlanStage), girado o repartido automáticamente para
- *    aprovechar el formato vertical del teléfono. Pulsar cualquier mesa abre su ciclo completo (RotationCardModal).
- *  - Debajo, las cuatro cifras del día en una fila (En vivo, Rotaciones, 1.os toques, Otros toques) y los filtros de
- *    zona horizontales.
+ *  - Cabecera compacta con Gauge circular SVG (% de 1.os toques), selector de local y flechas anterior/siguiente.
+ *  - Chips de fase interactivos con contador real (Todas, Espera 1.ª, Ocupadas, Por irse, Limpiar, Toque) que activan
+ *    el efecto Spotlight sobre el plano real por coordenadas.
+ *  - El croquis ocupa todo el alto libre y se auto-ajusta a vertical u horizontal según las proporciones de la pantalla.
+ *  - Panel inferior contextual: muestra las 4 cifras clave y, al tocar cualquier mesa, se transforma con animación
+ *    suave en su ficha rápida con mini-línea de tiempo (Llegada → 1.ª at. → Servicio → Limpieza) + botón «Ver detalle».
+ *  - Los filtros de zona solo aparecen cuando el local tiene más de una zona.
  */
+
+const PHASE_LABEL: Record<TablePhase, string> = {
+  espera: 'Espera 1.ª atención',
+  ocupada: 'Ocupada',
+  servida: 'Por irse',
+  limpieza: 'Por limpiar',
+  libre: 'Libre',
+}
+
+const TIMELINE_STEPS = ['Llegada', '1.ª at.', 'Servicio', 'Limpieza']
+
+function phaseStepIndex(phase: TablePhase): number {
+  if (phase === 'espera') return 1
+  if (phase === 'ocupada') return 2
+  if (phase === 'servida') return 3
+  if (phase === 'limpieza') return 4
+  return 0
+}
+
+function CoverageGauge({ pct, trackColor, textColor }: { pct: number | null; trackColor: string; textColor: string }) {
+  const size = 38
+  const radius = 15
+  const circumference = 2 * Math.PI * radius
+  const clamped = pct === null ? 0 : Math.max(0, Math.min(100, pct))
+  const strokeDashoffset = circumference - (circumference * clamped) / 100
+
+  return (
+    <View style={styles.gaugeWrap}>
+      <Svg width={size} height={size} style={{ transform: [{ rotate: '-90deg' }] }}>
+        <Circle cx={size / 2} cy={size / 2} r={radius} stroke={trackColor} strokeWidth={3.5} fill='none' />
+        <Circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          stroke='#29c50c'
+          strokeWidth={3.5}
+          strokeLinecap='round'
+          strokeDasharray={`${circumference} ${circumference}`}
+          strokeDashoffset={strokeDashoffset}
+          fill='none'
+        />
+      </Svg>
+      <Text style={[styles.gaugeText, { color: pct === null ? textColor : '#29c50c' }]}>
+        {pct === null ? '—' : `${pct}%`}
+      </Text>
+    </View>
+  )
+}
 
 function StatTile({
   icon,
@@ -62,7 +115,7 @@ function StatTile({
       ]}
     >
       <View style={styles.statTop}>
-        <SymbolView name={icon} tintColor={tone} size={13} />
+        <SymbolView name={icon} tintColor={tone} size={12} />
         <Text style={[styles.statValue, { color: palette.text }]}>{value}</Text>
       </View>
       <Text style={[styles.statLabel, { color: tone }]} numberOfLines={1}>
@@ -95,7 +148,9 @@ export default function TablesViewer() {
 
   const [pickerOpen, setPickerOpen] = useState(false)
   const [zone, setZone] = useState<string | null>(null)
+  const [phaseFilter, setPhaseFilter] = useState<PhaseFilter>('all')
   const [selectedTable, setSelectedTable] = useState<string | null>(null)
+  const [detailModalOpen, setDetailModalOpen] = useState(false)
 
   const activity = useTableActivity(plan && current ? { _id: current._id, name: current.name } : null)
   const byTable = useMemo(() => activityByTable(activity.rotations), [activity.rotations])
@@ -103,9 +158,12 @@ export default function TablesViewer() {
   const lastTouch = useMemo(() => lastTouchOf(activity.rotations, activity.day), [activity.rotations, activity.day])
 
   const choose = (id: string) => {
+    hapticSelection()
     setChosenId(id)
     setZone(null)
+    setPhaseFilter('all')
     setSelectedTable(null)
+    setDetailModalOpen(false)
     setPickerOpen(false)
   }
 
@@ -130,21 +188,51 @@ export default function TablesViewer() {
   )
   const unplaced = useMemo(() => (plan && !zone ? unplacedRotations(plan, byTable) : 0), [plan, zone, byTable])
   const tables = useMemo(() => (plan ? tablesOf(plan, null) : []), [plan])
+  const scopedTables = useMemo(() => (plan ? tablesOf(plan, zone) : []), [plan, zone])
   const zoneName = useMemo(() => new Map((plan?.zonas ?? []).map(zona => [zona.id, zona.label])), [plan])
+
+  // Contadores reales por fase para los chips interactivos (Spotlight)
+  const phaseCounts = useMemo(() => {
+    const counts = { all: scopedTables.length, espera: 0, ocupada: 0, servida: 0, limpieza: 0, toque: 0 }
+    for (const piece of scopedTables) {
+      const key = tableKey(piece.label)
+      const cycle = cycles.get(key)
+      const phase = phaseOf(cycle?.current ? cycle.rotation : null)
+      if (phase === 'espera') counts.espera += 1
+      else if (phase === 'ocupada') counts.ocupada += 1
+      else if (phase === 'servida') counts.servida += 1
+      else if (phase === 'limpieza') counts.limpieza += 1
+      if (cycle?.current && phase !== 'libre' && (cycle.rotation.touch?.length ?? 0) > 0) {
+        counts.toque += 1
+      }
+    }
+    return counts
+  }, [scopedTables, cycles])
 
   const selectedPiece = useMemo(
     () => (plan && selectedTable ? tables.find(piece => tableKey(piece.label) === selectedTable) ?? null : null),
     [plan, selectedTable, tables],
   )
+  const selectedCycle = selectedTable ? cycles.get(selectedTable) ?? null : null
+  const selectedPhase: TablePhase = phaseOf(selectedCycle?.current ? selectedCycle.rotation : null)
+  const selectedDay = selectedTable ? byTable.get(selectedTable) ?? EMPTY_DAY : EMPTY_DAY
+  const selectedTouches = selectedCycle?.current ? selectedCycle.rotation.touch?.length ?? 0 : 0
 
   const firstsPct = percent(totals.firsts, totals.rotations)
   const othersPct = percent(totals.others, totals.firsts)
 
   const metaSubtitle = plan
-    ? position >= 0 && withPlan.length > 1
-      ? `${tables.length} mesas · croquis ${position + 1} de ${withPlan.length}`
-      : `${tables.length} mesas · ${plan.zonas.length} zonas`
+    ? `${totals.live} activas · ${totals.rotations} rot.${position >= 0 && withPlan.length > 1 ? ` · ${position + 1}/${withPlan.length}` : ''}`
     : 'Sin croquis'
+
+  const phaseChips: { id: PhaseFilter; label: string; count: number; dot?: string; ring?: boolean }[] = [
+    { id: 'all', label: 'Todas', count: phaseCounts.all },
+    { id: 'espera', label: 'Espera 1.ª', count: phaseCounts.espera, dot: '#29c50c' },
+    { id: 'ocupada', label: 'Ocupadas', count: phaseCounts.ocupada, dot: '#1f9a08' },
+    { id: 'servida', label: 'Por irse', count: phaseCounts.servida, dot: '#e9b949' },
+    { id: 'limpieza', label: 'Limpiar', count: phaseCounts.limpieza, dot: '#d9a441' },
+    { id: 'toque', label: 'Toque', count: phaseCounts.toque, ring: true },
+  ]
 
   return (
     <View style={[styles.container, { backgroundColor: palette.page }]}>
@@ -187,38 +275,38 @@ export default function TablesViewer() {
           </View>
         ) : current ? (
           <>
-            {/* Selector del establecimiento + flechas anterior/siguiente fuera del plano */}
+            {/* Cabecera con Gauge circular de toques + selector de local + flechas */}
             <View style={styles.selectorRow}>
               {canStep ? (
-                <Pressable
+                <PressScale
                   accessibilityRole='button'
                   accessibilityLabel={`Croquis anterior: ${neighbor(-1)?.name ?? ''}`}
                   onPress={() => step(-1)}
                   style={[styles.arrowBtn, { backgroundColor: palette.ctl, borderColor: palette.line }]}
                 >
-                  <SymbolView name={{ ios: 'chevron.left', android: 'chevron_left', web: 'chevron_left' }} tintColor={palette.text} size={18} />
-                </Pressable>
+                  <SymbolView name={{ ios: 'chevron.left', android: 'chevron_left', web: 'chevron_left' }} tintColor={palette.text} size={17} />
+                </PressScale>
               ) : null}
 
               <Pressable
                 accessibilityRole='button'
-                onPress={() => setPickerOpen(true)}
+                onPress={() => {
+                  hapticSelection()
+                  setPickerOpen(true)
+                }}
                 style={[styles.pickerBtn, { backgroundColor: palette.ctl, borderColor: palette.line }]}
               >
-                <View
-                  style={[
-                    styles.pickerIcon,
-                    plan
-                      ? { backgroundColor: palette.liveBg }
-                      : { borderWidth: 1.5, borderStyle: 'dashed', borderColor: palette.ring },
-                  ]}
-                >
-                  <SymbolView
-                    name={{ ios: 'square.stack.3d.up', android: 'layers', web: 'layers' }}
-                    tintColor={plan ? palette.liveText : palette.muted}
-                    size={16}
-                  />
-                </View>
+                {plan ? (
+                  <CoverageGauge pct={firstsPct} trackColor={palette.line} textColor={palette.muted} />
+                ) : (
+                  <View style={[styles.pickerIcon, { borderWidth: 1.5, borderStyle: 'dashed', borderColor: palette.ring }]}>
+                    <SymbolView
+                      name={{ ios: 'square.stack.3d.up', android: 'layers', web: 'layers' }}
+                      tintColor={palette.muted}
+                      size={16}
+                    />
+                  </View>
+                )}
                 <View style={styles.pickerText}>
                   <Text style={[styles.pickerName, { color: palette.text }]} numberOfLines={1}>
                     {current.name}
@@ -227,54 +315,71 @@ export default function TablesViewer() {
                     {metaSubtitle}
                   </Text>
                 </View>
-                <SymbolView name={{ ios: 'chevron.down', android: 'expand_more', web: 'expand_more' }} tintColor={palette.muted} size={16} />
+                <SymbolView name={{ ios: 'chevron.down', android: 'expand_more', web: 'expand_more' }} tintColor={palette.muted} size={15} />
               </Pressable>
 
               {canStep ? (
-                <Pressable
+                <PressScale
                   accessibilityRole='button'
                   accessibilityLabel={`Croquis siguiente: ${neighbor(1)?.name ?? ''}`}
                   onPress={() => step(1)}
                   style={[styles.arrowBtn, { backgroundColor: palette.ctl, borderColor: palette.line }]}
                 >
-                  <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} tintColor={palette.text} size={18} />
-                </Pressable>
+                  <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} tintColor={palette.text} size={17} />
+                </PressScale>
               ) : null}
             </View>
 
             {plan ? (
               <>
-                {/* Leyenda compacta fuera de las mesas */}
+                {/* Filtros vivos por fase (reemplazan la leyenda pasiva y activan Spotlight) */}
                 <ScrollView
                   horizontal
                   nestedScrollEnabled
                   showsHorizontalScrollIndicator={false}
-                  style={styles.legendScroll}
-                  contentContainerStyle={styles.legendRow}
+                  style={styles.chipsScroll}
+                  contentContainerStyle={styles.chipsRow}
                 >
-                  <View style={styles.legendItem}>
-                    <View style={[styles.legendSwatch, { backgroundColor: '#29c50c', borderWidth: 1.5, borderColor: '#ffffff' }]} />
-                    <Text style={[styles.legendText, { color: palette.muted }]}>Espera 1.ª</Text>
-                  </View>
-                  <View style={styles.legendItem}>
-                    <View style={[styles.legendSwatch, { backgroundColor: '#29c50c' }]} />
-                    <Text style={[styles.legendText, { color: palette.muted }]}>Ocupada</Text>
-                  </View>
-                  <View style={styles.legendItem}>
-                    <View style={[styles.legendSwatch, { backgroundColor: '#e9b949' }]} />
-                    <Text style={[styles.legendText, { color: palette.muted }]}>Por irse</Text>
-                  </View>
-                  <View style={styles.legendItem}>
-                    <View style={[styles.legendSwatch, { backgroundColor: '#e9b949', borderWidth: 1.5, borderColor: '#ffffff' }]} />
-                    <Text style={[styles.legendText, { color: palette.muted }]}>Por limpiar</Text>
-                  </View>
-                  <View style={styles.legendItem}>
-                    <View style={[styles.legendRing]} />
-                    <Text style={[styles.legendText, { color: palette.muted }]}>Con toque</Text>
-                  </View>
+                  {phaseChips.map(chip => {
+                    const active = phaseFilter === chip.id
+                    return (
+                      <PressScale
+                        key={chip.id}
+                        accessibilityRole='button'
+                        accessibilityState={{ selected: active }}
+                        onPress={() => {
+                          hapticSelection()
+                          setPhaseFilter(currentFilter => (currentFilter === chip.id && chip.id !== 'all' ? 'all' : chip.id))
+                        }}
+                        style={[
+                          styles.phaseChip,
+                          active
+                            ? { backgroundColor: '#29c50c', borderColor: '#29c50c' }
+                            : { backgroundColor: palette.ctl, borderColor: palette.line },
+                        ]}
+                      >
+                        {chip.dot ? (
+                          <View style={[styles.phaseDot, { backgroundColor: active ? '#0d2a06' : chip.dot }]} />
+                        ) : chip.ring ? (
+                          <View
+                            style={[
+                              styles.phaseRing,
+                              { borderColor: active ? '#0d2a06' : '#29c50c' },
+                            ]}
+                          />
+                        ) : null}
+                        <Text style={[styles.phaseText, { color: active ? '#2f2a1e' : palette.text }]}>
+                          {chip.label}{' '}
+                          <Text style={{ color: active ? '#1b3610' : palette.muted, fontWeight: '700' }}>
+                            {chip.count}
+                          </Text>
+                        </Text>
+                      </PressScale>
+                    )
+                  })}
                 </ScrollView>
 
-                {/* El croquis ocupando todo el alto restante */}
+                {/* El croquis por coordenadas ocupando todo el alto restante */}
                 <View
                   style={[
                     styles.stageBox,
@@ -290,8 +395,12 @@ export default function TablesViewer() {
                     byTable={byTable}
                     cycles={cycles}
                     zone={zone}
+                    phaseFilter={phaseFilter}
                     selected={selectedTable}
-                    onSelect={setSelectedTable}
+                    onSelect={table => {
+                      hapticLight()
+                      setSelectedTable(prev => (prev === table ? null : table))
+                    }}
                     lastTouch={lastTouch}
                   />
                   {activity.status === 'loading' ? (
@@ -312,53 +421,124 @@ export default function TablesViewer() {
                   </Text>
                 ) : null}
 
-                {/* Cuatro cifras de hoy en una sola fila */}
-                <View style={styles.statsGrid}>
-                  <StatTile
-                    live
-                    icon={{ ios: 'circle.fill', android: 'sensors', web: 'sensors' }}
-                    label='En vivo'
-                    value={totals.live}
-                    sub={`${totals.occupied} oc · ${totals.cleaning} limp`}
-                  />
-                  <StatTile
-                    icon={{ ios: 'arrow.triangle.2.circlepath', android: 'sync', web: 'sync' }}
-                    label='Rotaciones'
-                    value={totals.rotations}
-                    sub={`${totals.live} + ${totals.saved}`}
-                  />
-                  <StatTile
-                    icon={{ ios: 'hand.tap', android: 'touch_app', web: 'touch_app' }}
-                    label='1.os toques'
-                    value={totals.firsts}
-                    sub={firstsPct === null ? '—' : `${firstsPct} %`}
-                  />
-                  <StatTile
-                    icon={{ ios: 'plus.circle', android: 'add_circle_outline', web: 'add_circle_outline' }}
-                    label='Otros'
-                    value={totals.others}
-                    sub={othersPct === null ? '—' : `${othersPct} %`}
-                  />
-                </View>
+                {/* Panel inferior contextual: tarjeta con mini-timeline si hay mesa tocada, o las 4 cifras clave */}
+                {selectedPiece && selectedTable ? (
+                  <Animated.View
+                    key={`card-${selectedTable}`}
+                    entering={FadeInDown.duration(200)}
+                    style={[styles.quickCard, { backgroundColor: palette.ctl, borderColor: palette.ring }]}
+                  >
+                    <View style={styles.quickTop}>
+                      <View style={styles.quickTitleWrap}>
+                        <Text style={[styles.quickTitle, { color: palette.text }]} numberOfLines={1}>
+                          Mesa {selectedPiece.label} ·{' '}
+                          <Text style={{ color: selectedPhase === 'libre' ? palette.muted : palette.liveText }}>
+                            {PHASE_LABEL[selectedPhase]}
+                          </Text>
+                        </Text>
+                        <Text style={[styles.quickMeta, { color: palette.muted }]} numberOfLines={1}>
+                          {selectedDay.rotations} rot. hoy · {selectedTouches > 0 ? `${selectedTouches} toque${selectedTouches > 1 ? 's' : ''} ✓` : 'Sin toque'}
+                        </Text>
+                      </View>
+                      <PressScale
+                        accessibilityRole='button'
+                        onPress={() => {
+                          hapticLight()
+                          setDetailModalOpen(true)
+                        }}
+                        style={styles.detailBtn}
+                      >
+                        <Text style={styles.detailBtnText}>Ver ciclo</Text>
+                      </PressScale>
+                      <Pressable
+                        accessibilityRole='button'
+                        accessibilityLabel='Cerrar resumen de mesa'
+                        onPress={() => {
+                          hapticSelection()
+                          setSelectedTable(null)
+                        }}
+                        style={[styles.closeQuickBtn, { backgroundColor: palette.surface, borderColor: palette.line }]}
+                      >
+                        <SymbolView name={{ ios: 'xmark', android: 'close', web: 'close' }} tintColor={palette.muted} size={13} />
+                      </Pressable>
+                    </View>
 
-                {/* Filtros por zona */}
-                {plan.zonas.length > 0 ? (
+                    <View style={styles.timelineRow}>
+                      {TIMELINE_STEPS.map((label, idx) => {
+                        const done = idx < phaseStepIndex(selectedPhase)
+                        return (
+                          <View
+                            key={label}
+                            style={[
+                              styles.timelineStep,
+                              done
+                                ? { backgroundColor: palette.liveBg, borderColor: palette.liveBorder }
+                                : { backgroundColor: palette.surface, borderColor: palette.line },
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.timelineText,
+                                { color: done ? palette.liveText : palette.muted, fontWeight: done ? '700' : '500' },
+                              ]}
+                              numberOfLines={1}
+                            >
+                              {label}
+                            </Text>
+                          </View>
+                        )
+                      })}
+                    </View>
+                  </Animated.View>
+                ) : (
+                  <Animated.View key='stats-row' entering={FadeInDown.duration(180)} style={styles.statsGrid}>
+                    <StatTile
+                      live
+                      icon={{ ios: 'circle.fill', android: 'sensors', web: 'sensors' }}
+                      label='En vivo'
+                      value={totals.live}
+                      sub={`${totals.occupied} oc · ${totals.cleaning} limp`}
+                    />
+                    <StatTile
+                      icon={{ ios: 'arrow.triangle.2.circlepath', android: 'sync', web: 'sync' }}
+                      label='Rotaciones'
+                      value={totals.rotations}
+                      sub={`${totals.live} + ${totals.saved}`}
+                    />
+                    <StatTile
+                      icon={{ ios: 'hand.tap', android: 'touch_app', web: 'touch_app' }}
+                      label='1.os toques'
+                      value={totals.firsts}
+                      sub={firstsPct === null ? '—' : `${firstsPct} %`}
+                    />
+                    <StatTile
+                      icon={{ ios: 'plus.circle', android: 'add_circle_outline', web: 'add_circle_outline' }}
+                      label='Otros'
+                      value={totals.others}
+                      sub={othersPct === null ? '—' : `${othersPct} %`}
+                    />
+                  </Animated.View>
+                )}
+
+                {/* Filtros por zona: solo se muestran cuando el local tiene 2 o más zonas */}
+                {plan.zonas.length > 1 ? (
                   <ScrollView
                     horizontal
                     nestedScrollEnabled
                     showsHorizontalScrollIndicator={false}
-                    style={styles.zonesScroll}
+                    style={styles.chipsScroll}
                     contentContainerStyle={styles.zonesRow}
                   >
                     {[{ id: null as string | null, label: 'Todas' }, ...plan.zonas].map(zona => {
                       const active = zone === zona.id
                       const count = tablesOf(plan, zona.id).length
                       return (
-                        <Pressable
+                        <PressScale
                           key={zona.id ?? 'todas'}
                           accessibilityRole='button'
                           accessibilityState={{ selected: active }}
                           onPress={() => {
+                            hapticSelection()
                             setZone(zona.id)
                             setSelectedTable(null)
                           }}
@@ -372,7 +552,7 @@ export default function TablesViewer() {
                           <Text style={[styles.zoneText, { color: palette.text }]}>
                             {zona.label} <Text style={{ color: palette.muted, fontWeight: '500' }}>{count}</Text>
                           </Text>
-                        </Pressable>
+                        </PressScale>
                       )
                     })}
                   </ScrollView>
@@ -398,15 +578,15 @@ export default function TablesViewer() {
               onClose={() => setPickerOpen(false)}
             />
 
-            {selectedPiece && selectedTable ? (
+            {detailModalOpen && selectedPiece && selectedTable ? (
               <RotationCardModal
                 visible
                 label={selectedPiece.label}
                 zone={zoneName.get(selectedPiece.zona) ?? ''}
-                phase={phaseOf(cycles.get(selectedTable)?.current ? cycles.get(selectedTable)?.rotation : null)}
-                cycle={cycles.get(selectedTable) ?? null}
-                day={byTable.get(selectedTable) ?? EMPTY_DAY}
-                onClose={() => setSelectedTable(null)}
+                phase={selectedPhase}
+                cycle={selectedCycle}
+                day={selectedDay}
+                onClose={() => setDetailModalOpen(false)}
               />
             ) : null}
           </>
@@ -420,15 +600,15 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     paddingHorizontal: 10,
-    paddingTop: 8,
-    paddingBottom: 10,
+    paddingTop: 6,
+    paddingBottom: 8,
   },
   shell: {
     flex: 1,
     borderRadius: 16,
     borderWidth: 1,
-    padding: 10,
-    gap: 8,
+    padding: 9,
+    gap: 7,
   },
   centerBox: {
     flex: 1,
@@ -496,7 +676,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   arrowBtn: {
-    width: 40,
+    width: 38,
     height: 48,
     borderRadius: 12,
     borderWidth: 1,
@@ -508,17 +688,30 @@ const styles = StyleSheet.create({
     height: 48,
     borderRadius: 12,
     borderWidth: 1,
-    paddingHorizontal: 10,
+    paddingHorizontal: 8,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 9,
   },
   pickerIcon: {
-    width: 30,
-    height: 30,
-    borderRadius: 8,
+    width: 34,
+    height: 34,
+    borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  gaugeWrap: {
+    width: 38,
+    height: 38,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  gaugeText: {
+    position: 'absolute',
+    fontSize: 9.5,
+    fontWeight: '800',
+    fontVariant: ['tabular-nums'],
   },
   pickerText: {
     flex: 1,
@@ -529,42 +722,44 @@ const styles = StyleSheet.create({
   },
   pickerMeta: {
     fontSize: 11.5,
+    fontVariant: ['tabular-nums'],
   },
-  legendScroll: {
+  chipsScroll: {
     flexGrow: 0,
   },
-  legendRow: {
+  chipsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 4,
-    paddingVertical: 2,
+    gap: 6,
+    paddingVertical: 1,
   },
-  legendItem: {
+  phaseChip: {
+    height: 30,
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 10,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
   },
-  legendSwatch: {
-    width: 10,
-    height: 10,
-    borderRadius: 3,
+  phaseDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
   },
-  legendRing: {
-    width: 11,
-    height: 11,
-    borderRadius: 6,
+  phaseRing: {
+    width: 9,
+    height: 9,
+    borderRadius: 5,
     borderWidth: 2,
-    borderColor: '#29c50c',
-    backgroundColor: 'rgba(41, 197, 12, 0.25)',
   },
-  legendText: {
+  phaseText: {
     fontSize: 11.5,
-    fontWeight: '500',
+    fontWeight: '700',
   },
   stageBox: {
     flex: 1,
-    minHeight: 200,
+    minHeight: 220,
     borderRadius: 12,
     overflow: 'hidden',
     position: 'relative',
@@ -593,7 +788,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     borderWidth: 1,
     paddingHorizontal: 7,
-    paddingVertical: 7,
+    paddingVertical: 6,
     gap: 1,
   },
   statTop: {
@@ -602,35 +797,91 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   statValue: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '800',
     fontVariant: ['tabular-nums'],
   },
   statLabel: {
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: '600',
   },
   statSub: {
-    fontSize: 10,
+    fontSize: 9.5,
     fontVariant: ['tabular-nums'],
   },
-  zonesScroll: {
-    flexGrow: 0,
+  quickCard: {
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 9,
+    gap: 7,
+  },
+  quickTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  quickTitleWrap: {
+    flex: 1,
+    gap: 1,
+  },
+  quickTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  quickMeta: {
+    fontSize: 11,
+  },
+  detailBtn: {
+    height: 30,
+    paddingHorizontal: 11,
+    borderRadius: 8,
+    backgroundColor: '#29c50c',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  detailBtnText: {
+    color: '#2f2a1e',
+    fontSize: 11.5,
+    fontWeight: '800',
+  },
+  closeQuickBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  timelineRow: {
+    flexDirection: 'row',
+    gap: 5,
+  },
+  timelineStep: {
+    flex: 1,
+    height: 24,
+    borderRadius: 7,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+  },
+  timelineText: {
+    fontSize: 10.5,
   },
   zonesRow: {
     flexDirection: 'row',
     gap: 6,
-    paddingBottom: 2,
+    paddingBottom: 1,
   },
   zoneChip: {
-    height: 34,
+    height: 30,
     borderRadius: 999,
-    paddingHorizontal: 12,
+    paddingHorizontal: 11,
     alignItems: 'center',
     justifyContent: 'center',
   },
   zoneText: {
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: '600',
   },
 })

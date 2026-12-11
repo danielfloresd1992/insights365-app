@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import Animated, { FadeIn } from 'react-native-reanimated'
 import { SymbolView } from 'expo-symbols'
 import Colors from '@/constants/Colors'
 import { useColorScheme } from '@/components/useColorScheme'
+import { hapticSelection } from '@/libs/haptics'
 import { useAppDispatch, useAppSelector } from '@/store/hooks'
 import { loadEstablishments } from '@/store/slices/establishments.slice'
 import { signedOut } from '@/store/slices/session.slice'
@@ -166,7 +168,10 @@ export default function WeeklyReportSection({ enabled }: { enabled: boolean }) {
                 return (
                   <Pressable
                     key={view.id}
-                    onPress={() => setSubView(view.id)}
+                    onPress={() => {
+                      if (view.id !== subView) hapticSelection()
+                      setSubView(view.id)
+                    }}
                     style={[
                       styles.subViewBtn,
                       active && { backgroundColor: '#29c50c' },
@@ -214,12 +219,15 @@ export default function WeeklyReportSection({ enabled }: { enabled: boolean }) {
               <Pressable
                 accessibilityRole='button'
                 accessibilityLabel='Semana anterior'
-                onPress={() => setMonday(value => addWeeks(value, -1))}
+                onPress={() => {
+                  hapticSelection()
+                  setMonday(value => addWeeks(value, -1))
+                }}
                 style={styles.weekArrow}
               >
                 <SymbolView name={{ ios: 'chevron.left', android: 'chevron_left', web: 'chevron_left' }} tintColor={palette.text} size={17} />
               </Pressable>
-              <Pressable onPress={() => setWeekModalOpen(true)} style={styles.weekCenter}>
+              <Pressable onPress={() => { hapticSelection(); setWeekModalOpen(true) }} style={styles.weekCenter}>
                 <Text style={[styles.weekTitle, { color: palette.text }]}>
                   Semana {weekInfo.week}
                   {isCurrentWeek ? ' · en curso' : ''}
@@ -230,7 +238,10 @@ export default function WeeklyReportSection({ enabled }: { enabled: boolean }) {
                 accessibilityRole='button'
                 accessibilityLabel='Semana siguiente'
                 disabled={!canNextWeek}
-                onPress={() => setMonday(value => addWeeks(value, 1))}
+                onPress={() => {
+                  hapticSelection()
+                  setMonday(value => addWeeks(value, 1))
+                }}
                 style={[styles.weekArrow, !canNextWeek && styles.disabled]}
               >
                 <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} tintColor={palette.text} size={17} />
@@ -261,46 +272,53 @@ export default function WeeklyReportSection({ enabled }: { enabled: boolean }) {
           ) : null}
 
           {/* Contenido de cada sub-vista */}
-          {!enabled ? null : subView === 'semanal' ? (
-            mainLoad?.status === 'failed' ? (
-              <View style={[styles.errorCard, { backgroundColor: palette.dangerBg }]}>
-                <Text style={[styles.errorText, { color: palette.danger }]}>No se pudieron traer los informes de esta semana.</Text>
-              </View>
-            ) : mainLoad?.report ? (
-              mainLoad.report.cobertura.encontrados === 0 ? (
-                <View style={[styles.emptyCard, { backgroundColor: palette.ctl, borderColor: palette.line }]}>
-                  <Text style={[styles.emptyTitle, { color: palette.text }]}>
-                    {establishment?.name} no tiene informes entregados en la semana {weekInfo.week}.
-                  </Text>
-                  <Text style={[styles.emptyDesc, { color: palette.muted }]}>
-                    Prueba otra semana arriba o revisa en «Por turno» qué días llegaron.
-                  </Text>
-                </View>
-              ) : (
-                <WeeklyView
-                  report={mainLoad.report}
-                  previous={
-                    prevLoad?.report && prevLoad.report.cobertura.encontrados > 0 ? summarize(prevLoad.report) : null
-                  }
-                  previousWeekNumber={isoWeekOf(prevMonday).week}
-                />
-              )
-            ) : null
-          ) : subView === 'intersemanal' ? (
-            done > 0 ? (
-              <InterweekView
-                mondays={fourMondays}
-                scope={effectiveInterScope}
-                onChangeScope={setInterScope}
-                canShowAll={canShowAllInter}
-                singleName={establishment?.name ?? ''}
-                singleSummaries={interSingleSummaries}
-                allLocals={interAllLocals}
-              />
-            ) : null
-          ) : done > 0 ? (
-            <GlobalView rows={globalRows} />
-          ) : null}
+          {!enabled ? null : (
+            <Animated.View key={`${subView}-${monday}`} entering={FadeIn.duration(200)}>
+              {subView === 'semanal' ? (
+                mainLoad?.status === 'failed' ? (
+                  <View style={[styles.errorCard, { backgroundColor: palette.dangerBg }]}>
+                    <Text style={[styles.errorText, { color: palette.danger }]}>No se pudieron traer los informes de esta semana.</Text>
+                  </View>
+                ) : mainLoad?.report ? (
+                  mainLoad.report.cobertura.encontrados === 0 ? (
+                    <View style={[styles.emptyCard, { backgroundColor: palette.ctl, borderColor: palette.line }]}>
+                      <Text style={[styles.emptyTitle, { color: palette.text }]}>
+                        {establishment?.name} no tiene informes entregados en la semana {weekInfo.week}.
+                      </Text>
+                      <Text style={[styles.emptyDesc, { color: palette.muted }]}>
+                        Prueba otra semana arriba o revisa en «Por turno» qué días llegaron.
+                      </Text>
+                    </View>
+                  ) : (
+                    <WeeklyView
+                      report={mainLoad.report}
+                      previous={
+                        prevLoad?.report && prevLoad.report.cobertura.encontrados > 0 ? summarize(prevLoad.report) : null
+                      }
+                      previousWeekNumber={isoWeekOf(prevMonday).week}
+                    />
+                  )
+                ) : null
+              ) : subView === 'intersemanal' ? (
+                done > 0 ? (
+                  <InterweekView
+                    mondays={fourMondays}
+                    scope={effectiveInterScope}
+                    onChangeScope={next => {
+                      hapticSelection()
+                      setInterScope(next)
+                    }}
+                    canShowAll={canShowAllInter}
+                    singleName={establishment?.name ?? ''}
+                    singleSummaries={interSingleSummaries}
+                    allLocals={interAllLocals}
+                  />
+                ) : null
+              ) : done > 0 ? (
+                <GlobalView rows={globalRows} />
+              ) : null}
+            </Animated.View>
+          )}
 
           {establishment ? (
             <EstablishmentModal

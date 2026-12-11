@@ -10,7 +10,7 @@ import type { FloorPlan } from '@/ajax/tables.ajax'
 
 const PLATE_PAD = 14
 const LABEL_ROOM = 44
-const TURN_GAIN = 1.15
+const TURN_GAIN = 1.05
 const PACK_GAIN = 1.1
 const PACK_KEEP = 0.85
 const ZONE_GAP = 24
@@ -161,4 +161,256 @@ export function chooseBestLayout(
     (fit(bestPacked) > fit(asDrawn) * PACK_GAIN || (crowded(asDrawn) && fit(bestPacked) >= fit(asDrawn) * PACK_KEEP))
   const chosen = packWins && bestPacked ? bestPacked : asDrawn
   return { layout: chosen, scale: fit(chosen) }
+}
+
+export type ScreenRect = {
+  id: string
+  zona: string
+  isTable: boolean
+  left: number
+  top: number
+  width: number
+  height: number
+}
+
+export type ScreenPlate = {
+  id: string
+  label: string
+  left: number
+  top: number
+  width: number
+  height: number
+}
+
+const MIN_TABLE_GAP = 4.5
+const MIN_FURNITURE_GAP = 5
+const ZONE_GAP_X = 10
+const ZONE_GAP_Y = 20
+const RELAX_PASSES = 60
+const ZONE_RELAX_PASSES = 24
+const PLATE_SCREEN_PAD = 8
+
+/**
+ *  Da flexibilidad al croquis en coordenadas de pantalla:
+ *  1) Asegura un tamaño mínimo legible según los dígitos de cada mesa y el texto de cada mueble (BARRA, ENTRADA, etc.).
+ *  2) Separa suavemente mesas vecinas (≥ 4 px) y mesas respecto a muebles (≥ 5 px), preservando filas y columnas.
+ *  3) Reajusta las placas de zona alrededor de las piezas y centra el conjunto dentro del escenario sin salirse.
+ */
+export function resolveFlexibleStage(
+  layout: PlanLayout,
+  scale: number,
+  originX: number,
+  originY: number,
+  stageWidth: number,
+  stageHeight: number,
+  isTableFn: (piece: FloorPlan['piezas'][number]) => boolean,
+): { rects: Map<string, ScreenRect>; plates: ScreenPlate[] } {
+  const rectsList: ScreenRect[] = layout.plan.piezas.map(piece => {
+    const table = isTableFn(piece)
+    const labelText = String(piece.label ?? '').trim()
+    const rawW = Math.max(12, (piece.w - 6) * scale)
+    const rawH = Math.max(table ? 16 : 12, (piece.h - 6) * scale)
+    if (!table) {
+      let width = rawW
+      let height = rawH
+      if (labelText.length > 0) {
+        const isVertical = rawH > rawW * 1.4
+        if (isVertical) {
+          width = Math.max(rawW, 18)
+          height = Math.max(rawH, Math.min(110, labelText.length * 6 + 12))
+        } else {
+          width = Math.max(rawW, Math.min(90, labelText.length * 5.8 + 10))
+          height = Math.max(rawH, 18)
+        }
+      }
+      return {
+        id: piece.id,
+        zona: piece.zona,
+        isTable: false,
+        left: originX + (piece.x + 3) * scale - (width - rawW) / 2,
+        top: originY + (piece.y + 3) * scale - (height - rawH) / 2,
+        width,
+        height,
+      }
+    }
+    const labelLen = labelText.length
+    const minW = labelLen <= 1 ? 16 : labelLen === 2 ? 22 : Math.min(96, labelLen * 5.8 + 10)
+    const width = Math.max(rawW, minW)
+    const height = Math.max(rawH, 16)
+    return {
+      id: piece.id,
+      zona: piece.zona,
+      isTable: true,
+      left: originX + (piece.x + 3) * scale - (width - rawW) / 2,
+      top: originY + (piece.y + 3) * scale - (height - rawH) / 2,
+      width,
+      height,
+    }
+  })
+
+  // 1) Separación elástica DENTRO de cada zona: evita que mesas se amontonen entre sí o se peguen a muebles
+  for (let pass = 0; pass < RELAX_PASSES; pass += 1) {
+    let moved = false
+    for (let firstIdx = 0; firstIdx < rectsList.length; firstIdx += 1) {
+      const first = rectsList[firstIdx]
+      for (let secondIdx = firstIdx + 1; secondIdx < rectsList.length; secondIdx += 1) {
+        const second = rectsList[secondIdx]
+        if (first.zona !== second.zona) continue
+        // Dos muebles decorativos sin texto que el diseñador pegó a propósito no necesitan empujarse entre sí
+        if (!first.isTable && !second.isTable) continue
+
+        const gap = first.isTable && second.isTable ? MIN_TABLE_GAP : MIN_FURNITURE_GAP
+        const cx1 = first.left + first.width / 2
+        const cy1 = first.top + first.height / 2
+        const cx2 = second.left + second.width / 2
+        const cy2 = second.top + second.height / 2
+        const dx = cx2 - cx1
+        const dy = cy2 - cy1
+        const reqX = (first.width + second.width) / 2 + gap
+        const reqY = (first.height + second.height) / 2 + gap
+        const overlapX = reqX - Math.abs(dx)
+        const overlapY = reqY - Math.abs(dy)
+
+        if (overlapX > 0.1 && overlapY > 0.1) {
+          moved = true
+          // Si choca una mesa con un mueble, el mueble cede un poco más (65 %) para no desalinear la fila de mesas
+          const firstShare = first.isTable === second.isTable ? 0.5 : first.isTable ? 0.35 : 0.65
+          const secondShare = 1 - firstShare
+          if (overlapX <= overlapY) {
+            const dir = dx >= 0 ? 1 : -1
+            first.left -= overlapX * firstShare * dir
+            second.left += overlapX * secondShare * dir
+          } else {
+            const dir = dy >= 0 ? 1 : -1
+            first.top -= overlapY * firstShare * dir
+            second.top += overlapY * secondShare * dir
+          }
+        }
+      }
+    }
+    if (!moved) break
+  }
+
+  // 2) Recalcula las placas de zona para envolver las piezas ya relajadas con margen cómodo
+  const screenPlates: ScreenPlate[] = layout.plates.map(plate => {
+    const baseLeft = originX + plate.x0 * scale
+    const baseTop = originY + plate.y0 * scale
+    const baseRight = originX + plate.x1 * scale
+    const baseBottom = originY + plate.y1 * scale
+    const members = rectsList.filter(item => item.zona === plate.id)
+    if (members.length === 0) {
+      return {
+        id: plate.id,
+        label: plate.label,
+        left: baseLeft,
+        top: baseTop,
+        width: baseRight - baseLeft,
+        height: baseBottom - baseTop,
+      }
+    }
+    const minLeft = Math.min(baseLeft, ...members.map(item => item.left - PLATE_SCREEN_PAD))
+    const minTop = Math.min(baseTop, ...members.map(item => item.top - PLATE_SCREEN_PAD))
+    const maxRight = Math.max(baseRight, ...members.map(item => item.left + item.width + PLATE_SCREEN_PAD))
+    const maxBottom = Math.max(baseBottom, ...members.map(item => item.top + item.height + PLATE_SCREEN_PAD))
+    return {
+      id: plate.id,
+      label: plate.label,
+      left: minLeft,
+      top: minTop,
+      width: maxRight - minLeft,
+      height: maxBottom - minTop,
+    }
+  })
+
+  // 3) Separación rígida ENTRE ZONAS: si una zona creció y pisa a otra, se desplaza el bloque completo con sus piezas
+  const shiftZone = (zonaId: string, deltaX: number, deltaY: number) => {
+    const plate = screenPlates.find(item => item.id === zonaId)
+    if (plate) {
+      plate.left += deltaX
+      plate.top += deltaY
+    }
+    for (const piece of rectsList) {
+      if (piece.zona === zonaId) {
+        piece.left += deltaX
+        piece.top += deltaY
+      }
+    }
+  }
+
+  for (let pass = 0; pass < ZONE_RELAX_PASSES; pass += 1) {
+    let moved = false
+    for (let firstIdx = 0; firstIdx < screenPlates.length; firstIdx += 1) {
+      const first = screenPlates[firstIdx]
+      for (let secondIdx = firstIdx + 1; secondIdx < screenPlates.length; secondIdx += 1) {
+        const second = screenPlates[secondIdx]
+        const cx1 = first.left + first.width / 2
+        const cy1 = first.top + first.height / 2
+        const cx2 = second.left + second.width / 2
+        const cy2 = second.top + second.height / 2
+        const dx = cx2 - cx1
+        const dy = cy2 - cy1
+        const reqX = (first.width + second.width) / 2 + ZONE_GAP_X
+        const reqY = (first.height + second.height) / 2 + ZONE_GAP_Y
+        const overlapX = reqX - Math.abs(dx)
+        const overlapY = reqY - Math.abs(dy)
+
+        if (overlapX > 0.2 && overlapY > 0.2) {
+          moved = true
+          if (overlapX <= overlapY) {
+            const half = overlapX / 2
+            const dir = dx >= 0 ? 1 : -1
+            shiftZone(first.id, -half * dir, 0)
+            shiftZone(second.id, half * dir, 0)
+          } else {
+            const half = overlapY / 2
+            const dir = dy >= 0 ? 1 : -1
+            shiftZone(first.id, 0, -half * dir)
+            shiftZone(second.id, 0, half * dir)
+          }
+        }
+      }
+    }
+    if (!moved) break
+  }
+
+  // Si la expansión elástica se acercó al borde del escenario, reencaja y centra suavemente
+  const allBoxes = [
+    ...rectsList.map(item => ({ left: item.left, top: item.top, right: item.left + item.width, bottom: item.top + item.height })),
+    ...screenPlates.map(plate => ({ left: plate.left, top: plate.top, right: plate.left + plate.width, bottom: plate.top + plate.height })),
+  ]
+  if (allBoxes.length > 0 && stageWidth > 0 && stageHeight > 0) {
+    const padX = 10
+    const padTop = 22
+    const padBottom = 10
+    const minX = Math.min(...allBoxes.map(box => box.left))
+    const minY = Math.min(...allBoxes.map(box => box.top))
+    const maxX = Math.max(...allBoxes.map(box => box.right))
+    const maxY = Math.max(...allBoxes.map(box => box.bottom))
+    const contentW = Math.max(1, maxX - minX)
+    const contentH = Math.max(1, maxY - minY)
+    const availW = Math.max(1, stageWidth - padX * 2)
+    const availH = Math.max(1, stageHeight - padTop - padBottom)
+    const fitRatio = Math.min(1, availW / contentW, availH / contentH)
+    const nextW = contentW * fitRatio
+    const nextH = contentH * fitRatio
+    const targetX = padX + (availW - nextW) / 2
+    const targetY = padTop + (availH - nextH) / 2
+
+    for (const item of rectsList) {
+      item.left = targetX + (item.left - minX) * fitRatio
+      item.top = targetY + (item.top - minY) * fitRatio
+      item.width *= fitRatio
+      item.height *= fitRatio
+    }
+    for (const plate of screenPlates) {
+      plate.left = targetX + (plate.left - minX) * fitRatio
+      plate.top = targetY + (plate.top - minY) * fitRatio
+      plate.width *= fitRatio
+      plate.height *= fitRatio
+    }
+  }
+
+  const rects = new Map<string, ScreenRect>()
+  for (const item of rectsList) rects.set(item.id, item)
+  return { rects, plates: screenPlates }
 }

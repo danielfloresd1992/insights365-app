@@ -8,6 +8,7 @@ import SessionPending from '@/components/SessionPending';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { useEstablishmentsRefresh } from '@/hooks/useEstablishmentsRefresh';
+import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { useSessionCheck } from '@/hooks/useSessionCheck';
 import { store } from '@/store';
 
@@ -59,6 +60,8 @@ function RootNavigator() {
   const signedIn = status === 'signedIn';
   // Lo que un administrador asigne o quite vale sin salir de la app
   useEstablishmentsRefresh(signedIn);
+  // Registra el teléfono para push nativas y abre el reporte/aviso al tocar una notificación
+  usePushNotifications(signedIn);
 
   // Con la sesión sabida, o sin API que conteste, se quita la splash
   const settled = status !== 'unknown' || offline;

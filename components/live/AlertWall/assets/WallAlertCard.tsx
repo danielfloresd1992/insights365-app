@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react'
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native'
+import Animated, { FadeInDown, LinearTransition } from 'react-native-reanimated'
 import { SymbolView } from 'expo-symbols'
 import type { Novelty } from '@/ajax/novelty.ajax'
 import Colors, { FAMILY_COLORS } from '@/constants/Colors'
 import { useColorScheme } from '@/components/useColorScheme'
 import { alertFamily } from '@/libs/alertFamily'
 import { formatDuration } from '@/libs/formatDuration'
+import { hapticLight } from '@/libs/haptics'
 import { imageUrl } from '@/libs/imageUrl'
 import { galleryPhotos } from '../hook/galleryItems'
 import { noteOf } from '../hook/note'
@@ -55,7 +57,11 @@ export default function WallAlertCard({ novelty, place, fromYesterday }: WallAle
   const subheading = [place, [fromYesterday ? 'Ayer' : null, clock].filter(Boolean).join(' ')].filter(Boolean).join(' · ')
 
   return (
-    <View style={styles.row}>
+    <Animated.View
+      entering={FadeInDown.duration(220)}
+      layout={LinearTransition.springify()}
+      style={styles.row}
+    >
       <View style={styles.rail}>
         <View style={[styles.railLine, { backgroundColor: palette.line }]} />
         <View
@@ -77,7 +83,10 @@ export default function WallAlertCard({ novelty, place, fromYesterday }: WallAle
           <Pressable
             accessibilityRole='button'
             accessibilityLabel={`Ver imágenes: ${title}`}
-            onPress={() => setViewerOpen(true)}
+            onPress={() => {
+              hapticLight()
+              setViewerOpen(true)
+            }}
             style={[styles.mediaBox, { backgroundColor: palette.soft }]}
           >
             <Image source={{ uri: photo }} style={styles.mediaImage} resizeMode='cover' />
@@ -143,7 +152,10 @@ export default function WallAlertCard({ novelty, place, fromYesterday }: WallAle
 
         {note ? (
           <Pressable
-            onPress={() => setNoteOpen(open => !open)}
+            onPress={() => {
+              hapticLight()
+              setNoteOpen(open => !open)
+            }}
             style={[styles.noteBand, { backgroundColor: palette.ctl, borderTopColor: palette.line }]}
           >
             <SymbolView name={{ ios: 'text.bubble', android: 'chat_bubble_outline', web: 'chat_bubble_outline' }} tintColor={palette.muted} size={15} />
@@ -171,7 +183,7 @@ export default function WallAlertCard({ novelty, place, fromYesterday }: WallAle
           onClose={() => setViewerOpen(false)}
         />
       ) : null}
-    </View>
+    </Animated.View>
   )
 }
 

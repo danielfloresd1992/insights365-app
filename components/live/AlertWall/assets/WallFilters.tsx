@@ -1,7 +1,9 @@
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ScrollView, StyleSheet, Text } from 'react-native'
 import type { FullEstablishment } from '@/ajax/establishments.ajax'
+import { PressScale } from '@/components/motion/AnimatedPrimitives'
 import Colors from '@/constants/Colors'
 import { useColorScheme } from '@/components/useColorScheme'
+import { hapticSelection } from '@/libs/haptics'
 
 /*  LOS ESTABLECIMIENTOS DEL MURO
  *
@@ -28,10 +30,13 @@ export default function WallFilters({ establishments, selected, onToggle, onClea
       showsHorizontalScrollIndicator={false}
       contentContainerStyle={styles.row}
     >
-      <Pressable
+      <PressScale
         accessibilityRole='button'
         accessibilityState={{ selected: allActive }}
-        onPress={onClear}
+        onPress={() => {
+          hapticSelection()
+          onClear()
+        }}
         style={[
           styles.chip,
           allActive
@@ -40,16 +45,19 @@ export default function WallFilters({ establishments, selected, onToggle, onClea
         ]}
       >
         <Text style={[styles.chipText, { color: allActive ? '#2f2a1e' : palette.text }]}>Todos</Text>
-      </Pressable>
+      </PressScale>
 
       {establishments.map(establishment => {
         const active = selected.includes(establishment._id)
         return (
-          <Pressable
+          <PressScale
             key={establishment._id}
             accessibilityRole='button'
             accessibilityState={{ selected: active }}
-            onPress={() => onToggle(establishment._id)}
+            onPress={() => {
+              hapticSelection()
+              onToggle(establishment._id)
+            }}
             style={[
               styles.chip,
               active
@@ -61,7 +69,7 @@ export default function WallFilters({ establishments, selected, onToggle, onClea
               {establishment.name}
               {!establishment.isActive ? ' · inactivo' : ''}
             </Text>
-          </Pressable>
+          </PressScale>
         )
       })}
     </ScrollView>

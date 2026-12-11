@@ -1,5 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native'
 import type { ByShift, WeeklyReport } from '@/libs/weekly/weeklyMetrics.js'
+import { FadeSlideIn } from '@/components/motion/AnimatedPrimitives'
 import Colors from '@/constants/Colors'
 import { useColorScheme } from '@/components/useColorScheme'
 import { changeBetween } from '../hook/interweekMatrix'
@@ -113,7 +114,7 @@ export default function WeeklyView({
 
       {/* 6 KPIs con cambio vs semana anterior */}
       <View style={styles.kpiGrid}>
-        {METRICS.map(metric => {
+        {METRICS.map((metric, idx) => {
           const val = metric.value(summary)
           const prevVal = previous ? metric.value(previous) : null
           const change = changeBetween(metric, prevVal, val)
@@ -127,17 +128,19 @@ export default function WeeklyView({
                 : null
 
           return (
-            <View key={metric.id} style={[styles.kpiCard, { backgroundColor: palette.surface, borderColor: palette.line }]}>
-              <Text style={[styles.kpiLabel, { color: palette.muted }]} numberOfLines={2}>
-                {METRIC_LABEL[metric.id]}
-              </Text>
-              <Text style={[styles.kpiVal, { color: palette.text }]}>{formatMetric(val, metric.kind, 'es')}</Text>
-              {deltaText && previousWeekNumber !== null ? (
-                <Text style={[styles.kpiDelta, { color: deltaColor }]} numberOfLines={1}>
-                  {deltaText} vs sem. {previousWeekNumber}
+            <FadeSlideIn key={metric.id} index={idx} style={styles.kpiCardWrap}>
+              <View style={[styles.kpiCard, { backgroundColor: palette.surface, borderColor: palette.line }]}>
+                <Text style={[styles.kpiLabel, { color: palette.muted }]} numberOfLines={2}>
+                  {METRIC_LABEL[metric.id]}
                 </Text>
-              ) : null}
-            </View>
+                <Text style={[styles.kpiVal, { color: palette.text }]}>{formatMetric(val, metric.kind, 'es')}</Text>
+                {deltaText && previousWeekNumber !== null ? (
+                  <Text style={[styles.kpiDelta, { color: deltaColor }]} numberOfLines={1}>
+                    {deltaText} vs sem. {previousWeekNumber}
+                  </Text>
+                ) : null}
+              </View>
+            </FadeSlideIn>
           )
         })}
       </View>
@@ -334,8 +337,10 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 8,
   },
-  kpiCard: {
+  kpiCardWrap: {
     width: '48.6%',
+  },
+  kpiCard: {
     borderRadius: 14,
     borderWidth: 1,
     padding: 12,

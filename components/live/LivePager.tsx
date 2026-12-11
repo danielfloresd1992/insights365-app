@@ -3,6 +3,7 @@ import { Animated, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions,
 import { SymbolView, type SymbolViewProps } from 'expo-symbols'
 import Colors from '@/constants/Colors'
 import { useColorScheme } from '@/components/useColorScheme'
+import { hapticSelection } from '@/libs/haptics'
 import AlertWall from './AlertWall/AlertWall'
 import TablesViewer from './TablesViewer/TablesViewer'
 
@@ -33,6 +34,7 @@ export default function LivePager() {
   const [pageWidth, setPageWidth] = useState(windowSize.width)
   const [barWidth, setBarWidth] = useState(0)
   const [activeIndex, setActiveIndex] = useState(0)
+  const lastIndexRef = useRef(0)
   const pagerRef = useRef<ComponentRef<typeof ScrollView>>(null)
   const progress = useRef(new Animated.Value(0)).current
 
@@ -44,6 +46,10 @@ export default function LivePager() {
 
   const goTo = useCallback(
     (index: number) => {
+      if (lastIndexRef.current !== index) {
+        lastIndexRef.current = index
+        hapticSelection()
+      }
       setActiveIndex(index)
       pagerRef.current?.scrollTo({ x: index * pageWidth, animated: true })
       Animated.timing(progress, { toValue: index, duration: 220, useNativeDriver: true }).start()
@@ -57,7 +63,11 @@ export default function LivePager() {
       const ratio = Math.max(0, Math.min(1, offsetX / pageWidth))
       progress.setValue(ratio)
       const nearest = ratio >= 0.5 ? 1 : 0
-      setActiveIndex(current => (current === nearest ? current : nearest))
+      if (lastIndexRef.current !== nearest) {
+        lastIndexRef.current = nearest
+        hapticSelection()
+        setActiveIndex(nearest)
+      }
     },
     [pageWidth, progress],
   )

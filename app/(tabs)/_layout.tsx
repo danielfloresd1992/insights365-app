@@ -7,6 +7,7 @@ import AccountButton from '@/components/AccountButton';
 import Colors from '@/constants/Colors';
 import { useColorScheme } from '@/components/useColorScheme';
 import { useClientOnlyValue } from '@/components/useClientOnlyValue';
+import { hapticSelection } from '@/libs/haptics';
 
 /*  LAS CUATRO PESTAÑAS
  *
@@ -32,6 +33,9 @@ export default function TabLayout() {
 
   return (
     <Tabs
+      screenListeners={{
+        tabPress: () => hapticSelection(),
+      }}
       screenOptions={{
         tabBarActiveTintColor: palette.tabIconSelected,
         tabBarInactiveTintColor: palette.tabIconDefault,

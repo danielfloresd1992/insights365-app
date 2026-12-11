@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, Animated, PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import Reanimated, { FadeIn, FadeInLeft, FadeInRight } from 'react-native-reanimated'
 import { SymbolView } from 'expo-symbols'
 import type { ShiftName } from '@/ajax/documents.ajax'
+import { PressScale } from '@/components/motion/AnimatedPrimitives'
 import Colors from '@/constants/Colors'
 import { useColorScheme } from '@/components/useColorScheme'
+import { hapticLight, hapticSelection } from '@/libs/haptics'
 import { useAppDispatch, useAppSelector } from '@/store/hooks'
 import { loadEstablishments } from '@/store/slices/establishments.slice'
 import { reportFocusCleared } from '@/store/slices/reportFocus.slice'
@@ -64,6 +67,7 @@ export default function ShiftReportsSection() {
   const [localModalOpen, setLocalModalOpen] = useState(false)
   const [monthModalOpen, setMonthModalOpen] = useState(false)
   const [sectionsOpen, setSectionsOpen] = useState(false)
+  const [swipeDir, setSwipeDir] = useState<'older' | 'newer' | 'none'>('none')
   const [toast, setToast] = useState<DateShiftNotice | null>(null)
   const toastSeq = useRef(0)
   const reportFocus = useAppSelector(state => state.reportFocus.target)
@@ -154,7 +158,10 @@ export default function ShiftReportsSection() {
   }, [])
 
   const pickDate = useCallback(
-    (date: string) => {
+    (date: string, fromSwipe: 'older' | 'newer' | 'none' = 'none') => {
+      if (fromSwipe === 'none') hapticSelection()
+      else hapticLight()
+      setSwipeDir(fromSwipe)
       const row = rows.find(entry => entry.date === date)
       setDirectDocId(null)
       setChosenDate(date)
@@ -169,6 +176,8 @@ export default function ShiftReportsSection() {
 
   const pickShift = useCallback(
     (shift: ShiftName) => {
+      hapticSelection()
+      setSwipeDir('none')
       setDirectDocId(null)
       setPreferredShift(shift)
       if (!activeDay) return
@@ -193,12 +202,13 @@ export default function ShiftReportsSection() {
       const target = withReports[targetIdx]
       if (!target) return
       if (target.date === effectiveDate) {
+        hapticSelection()
         const edge = direction === 'older' ? 'Primer informe del mes' : 'Último informe del mes'
         toastSeq.current += 1
         setToast({ id: toastSeq.current, dateLabel: toastDateLabel(target.date), shiftLabel: edge, shift: activeShift })
         return
       }
-      pickDate(target.date)
+      pickDate(target.date, direction)
     },
     [rows, effectiveDate, activeShift, pickDate],
   )
@@ -416,37 +426,53 @@ export default function ShiftReportsSection() {
               </Pressable>
             </View>
           ) : (
-            <ShiftReportReader
-              sheets={sheets}
-              establishmentName={establishment.name}
-              activeSection={activeSection}
-            />
+            <Reanimated.View
+              key={activeDocId}
+              entering={
+                swipeDir === 'older'
+                  ? FadeInRight.duration(220)
+                  : swipeDir === 'newer'
+                    ? FadeInLeft.duration(220)
+                    : FadeIn.duration(180)
+              }
+            >
+              <ShiftReportReader
+                sheets={sheets}
+                establishmentName={establishment.name}
+                activeSection={activeSection}
+              />
+            </Reanimated.View>
           )}
         </ScrollView>
       </Animated.View>
 
       {/* Botón flotante de secciones (reemplaza la fila fija de chips de arriba) */}
       {sectionCounts.length > 1 ? (
-        <Pressable
-          accessibilityRole='button'
-          onPress={() => setSectionsOpen(true)}
-          style={[
-            styles.fab,
-            {
-              backgroundColor: palette.surface,
-              borderColor: activeSection ? '#29c50c' : palette.ring,
-            },
-          ]}
-        >
-          <SymbolView
-            name={{ ios: 'line.3.horizontal', android: 'menu', web: 'menu' }}
-            tintColor={activeSection ? palette.tint : palette.text}
-            size={15}
-          />
-          <Text style={[styles.fabText, { color: palette.text }]}>
-            {activeSection ? SECTION_LABELS[activeSection] : 'Secciones'}
-          </Text>
-        </Pressable>
+        <View style={styles.fabWrap}>
+          <PressScale
+            accessibilityRole='button'
+            onPress={() => {
+              hapticLight()
+              setSectionsOpen(true)
+            }}
+            style={[
+              styles.fab,
+              {
+                backgroundColor: palette.surface,
+                borderColor: activeSection ? '#29c50c' : palette.ring,
+              },
+            ]}
+          >
+            <SymbolView
+              name={{ ios: 'line.3.horizontal', android: 'menu', web: 'menu' }}
+              tintColor={activeSection ? palette.tint : palette.text}
+              size={15}
+            />
+            <Text style={[styles.fabText, { color: palette.text }]}>
+              {activeSection ? SECTION_LABELS[activeSection] : 'Secciones'}
+            </Text>
+          </PressScale>
+        </View>
       ) : null}
 
       {/* Aviso centrado en pantalla al cambiar de fecha o turno */}
@@ -561,11 +587,13 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     paddingBottom: 76,
   },
-  fab: {
+  fabWrap: {
     position: 'absolute',
     right: 14,
     bottom: 14,
     zIndex: 20,
+  },
+  fab: {
     height: 40,
     borderRadius: 999,
     borderWidth: 1.5,

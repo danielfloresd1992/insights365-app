@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native'
+import Reanimated, { FadeIn } from 'react-native-reanimated'
 import { SymbolView } from 'expo-symbols'
 import type { FloorPlan } from '@/ajax/tables.ajax'
 import Colors from '@/constants/Colors'
 import { useColorScheme } from '@/components/useColorScheme'
-import { chooseBestLayout, layoutOf, packedLayouts, turnPlan } from '../hook/planLayout'
+import { chooseBestLayout, layoutOf, packedLayouts, resolveFlexibleStage, turnPlan } from '../hook/planLayout'
 import { EMPTY_DAY, isTable, phaseOf, tableKey, type LastTouch, type TableCycle, type TableDay, type TablePhase } from '../hook/tableActivity'
 
 /*  EL CROQUIS, VISTO DESDE ARRIBA (React Native)
@@ -24,11 +25,14 @@ import { EMPTY_DAY, isTable, phaseOf, tableKey, type LastTouch, type TableCycle,
  *    derecha muestra las rotaciones de hoy.
  */
 
+export type PhaseFilter = 'all' | 'espera' | 'ocupada' | 'servida' | 'limpieza' | 'toque'
+
 type FloorPlanStageProps = {
   plan: FloorPlan
   byTable: Map<string, TableDay>
   cycles: Map<string, TableCycle>
   zone: string | null
+  phaseFilter?: PhaseFilter
   selected: string | null
   onSelect: (key: string) => void
   lastTouch: LastTouch | null
@@ -44,6 +48,7 @@ export default function FloorPlanStage({
   byTable,
   cycles,
   zone,
+  phaseFilter = 'all',
   selected,
   onSelect,
   lastTouch,
@@ -52,9 +57,10 @@ export default function FloorPlanStage({
   const palette = Colors[scheme]
   const [size, setSize] = useState({ width: 0, height: 0 })
 
-  // Ciclo compartido de titileo (1,2 s, igual que .table-blink en insights365) y respiración de toques
+  // Ciclos compartidos: titileo (1,2 s), respiración de toques y onda radar en espera 1.ª atención
   const blink = useRef(new Animated.Value(0)).current
   const aura = useRef(new Animated.Value(0)).current
+  const radar = useRef(new Animated.Value(0)).current
 
   useEffect(() => {
     const blinkLoop = Animated.loop(
@@ -71,13 +77,21 @@ export default function FloorPlanStage({
         Animated.timing(aura, { toValue: 0, duration: 1100, useNativeDriver: true }),
       ]),
     )
+    const radarLoop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(radar, { toValue: 1, duration: 1350, useNativeDriver: true }),
+        Animated.timing(radar, { toValue: 0, duration: 0, useNativeDriver: true }),
+      ]),
+    )
     blinkLoop.start()
     auraLoop.start()
+    radarLoop.start()
     return () => {
       blinkLoop.stop()
       auraLoop.stop()
+      radarLoop.stop()
     }
-  }, [blink, aura])
+  }, [blink, aura, radar])
 
   const upright = useMemo(() => layoutOf(plan), [plan])
   const turned = useMemo(() => layoutOf(turnPlan(plan)), [plan])
@@ -92,9 +106,18 @@ export default function FloorPlanStage({
     [upright, turned, packed, innerWidth, innerHeight],
   )
 
-  const { plan: drawn, plates, bounds, width, height } = chosen
+  const { plan: drawn, bounds, width, height } = chosen
   const originX = pad + (innerWidth - width * scale) / 2 - (bounds.x0 - 8) * scale
   const originY = pad + (innerHeight - height * scale) / 2 - (bounds.y0 - 8) * scale
+
+  // Separa mesas amontonadas y reajusta las placas de zona dentro del escenario disponible
+  const flexible = useMemo(
+    () =>
+      scale > 0
+        ? resolveFlexibleStage(chosen, scale, originX, originY, size.width, size.height, isTable)
+        : { rects: new Map(), plates: [] },
+    [chosen, scale, originX, originY, size.width, size.height],
+  )
 
   const freeBg = scheme === 'dark' ? '#efe7d4' : '#ffffff'
   const freeInk = scheme === 'dark' ? '#3a342a' : palette.text
@@ -103,6 +126,14 @@ export default function FloorPlanStage({
   const yellowBlinkBg = blink.interpolate({ inputRange: [0, 1], outputRange: [YELLOW_BG, freeBg] })
   const auraOpacity = aura.interpolate({ inputRange: [0, 1], outputRange: [0.32, 0.85] })
   const auraScale = aura.interpolate({ inputRange: [0, 1], outputRange: [1, 1.12] })
+  const radarScale = radar.interpolate({ inputRange: [0, 1], outputRange: [1, 1.48] })
+  const radarOpacity = radar.interpolate({ inputRange: [0, 0.8, 1], outputRange: [0.8, 0.1, 0] })
+
+  const matchesPhaseFilter = (phase: TablePhase, touched: boolean) => {
+    if (phaseFilter === 'all') return true
+    if (phaseFilter === 'toque') return touched
+    return phase === phaseFilter
+  }
 
   const phaseBg = (phase: TablePhase) => {
     if (phase === 'espera') return greenBlinkBg
@@ -129,14 +160,10 @@ export default function FloorPlanStage({
       }}
     >
       {scale > 0 ? (
-        <View style={StyleSheet.absoluteFill}>
+        <Reanimated.View key={plan.establishment} entering={FadeIn.duration(220)} style={StyleSheet.absoluteFill}>
           {/* Placas de zona y sus nombres */}
-          {plates.map(plate => {
+          {flexible.plates.map(plate => {
             const active = zone === plate.id
-            const plateLeft = originX + plate.x0 * scale
-            const plateTop = originY + plate.y0 * scale
-            const plateWidth = (plate.x1 - plate.x0) * scale
-            const plateHeight = (plate.y1 - plate.y0) * scale
             const labelSize = Math.max(9, Math.min(13, Math.round(28 * scale)))
             return (
               <View key={plate.id} pointerEvents='none'>
@@ -144,10 +171,10 @@ export default function FloorPlanStage({
                   style={[
                     styles.plate,
                     {
-                      left: plateLeft,
-                      top: plateTop,
-                      width: plateWidth,
-                      height: plateHeight,
+                      left: plate.left,
+                      top: plate.top,
+                      width: plate.width,
+                      height: plate.height,
                       borderRadius: Math.max(6, Math.round(14 * scale)),
                       borderColor: active ? '#29c50c' : palette.line,
                       backgroundColor: active
@@ -163,8 +190,8 @@ export default function FloorPlanStage({
                   style={[
                     styles.plateLabel,
                     {
-                      left: plateLeft + 2,
-                      top: plateTop - labelSize - 5,
+                      left: plate.left + 2,
+                      top: plate.top - labelSize - 5,
                       fontSize: labelSize,
                       color: active ? palette.liveText : palette.muted,
                     },
@@ -176,16 +203,51 @@ export default function FloorPlanStage({
             )
           })}
 
+          {/* Onda radar detrás de las mesas en espera de 1.ª atención */}
+          {drawn.piezas.map(piece => {
+            if (!isTable(piece)) return null
+            const rect = flexible.rects.get(piece.id)
+            if (!rect) return null
+            const key = tableKey(piece.label)
+            const cycle = cycles.get(key)
+            const phase = phaseOf(cycle?.current ? cycle.rotation : null)
+            const touched = Boolean(cycle?.current && phase !== 'libre' && (cycle.rotation.touch?.length ?? 0) > 0)
+            if (phase !== 'espera' || (zone !== null && piece.zona !== zone) || !matchesPhaseFilter(phase, touched)) {
+              return null
+            }
+            const padRadar = 2
+            const radius = piece.kind === 'redonda' ? 999 : Math.max(6, Math.round(10 * scale))
+            return (
+              <Animated.View
+                key={`radar-${piece.id}`}
+                pointerEvents='none'
+                style={[
+                  styles.radarRing,
+                  {
+                    left: rect.left - padRadar,
+                    top: rect.top - padRadar,
+                    width: rect.width + padRadar * 2,
+                    height: rect.height + padRadar * 2,
+                    borderRadius: radius,
+                    opacity: radarOpacity,
+                    transform: [{ scale: radarScale }],
+                  },
+                ]}
+              />
+            )
+          })}
+
           {/* Aurora verde detrás de las mesas ocupadas que ya tienen toque de gerente */}
           {drawn.piezas.map(piece => {
             if (!isTable(piece)) return null
+            const rect = flexible.rects.get(piece.id)
+            if (!rect) return null
             const key = tableKey(piece.label)
             const cycle = cycles.get(key)
-            const touched = Boolean(cycle?.current && phaseOf(cycle.rotation) !== 'libre' && (cycle.rotation.touch?.length ?? 0) > 0)
-            if (!touched || (zone !== null && piece.zona !== zone)) return null
-            const boxWidth = piece.w * scale
-            const boxHeight = piece.h * scale
-            const padAura = Math.max(3, Math.round(5 * scale))
+            const phase = phaseOf(cycle?.current ? cycle.rotation : null)
+            const touched = Boolean(cycle?.current && phase !== 'libre' && (cycle.rotation.touch?.length ?? 0) > 0)
+            if (!touched || (zone !== null && piece.zona !== zone) || !matchesPhaseFilter(phase, touched)) return null
+            const padAura = 3
             const radius = piece.kind === 'redonda' ? 999 : Math.max(6, Math.round(12 * scale))
             return (
               <Animated.View
@@ -194,10 +256,10 @@ export default function FloorPlanStage({
                 style={[
                   styles.aura,
                   {
-                    left: originX + piece.x * scale - padAura,
-                    top: originY + piece.y * scale - padAura,
-                    width: boxWidth + padAura * 2,
-                    height: boxHeight + padAura * 2,
+                    left: rect.left - padAura,
+                    top: rect.top - padAura,
+                    width: rect.width + padAura * 2,
+                    height: rect.height + padAura * 2,
                     borderRadius: radius,
                     opacity: auraOpacity,
                     transform: [{ scale: auraScale }],
@@ -209,13 +271,19 @@ export default function FloorPlanStage({
 
           {/* Piezas: muebles y mesas */}
           {drawn.piezas.map(piece => {
-            const boxLeft = originX + (piece.x + 3) * scale
-            const boxTop = originY + (piece.y + 3) * scale
-            const boxWidth = Math.max(12, (piece.w - 6) * scale)
-            const boxHeight = Math.max(12, (piece.h - 6) * scale)
+            const rect = flexible.rects.get(piece.id)
+            if (!rect) return null
             const radius = piece.kind === 'redonda' ? 999 : Math.max(4, Math.round(6 * scale))
 
             if (!isTable(piece)) {
+              const furnLabel = String(piece.label ?? '').trim().toUpperCase()
+              const isVertical = rect.height > rect.width * 1.4
+              const span = Math.max(16, (isVertical ? rect.height : rect.width) - 4)
+              const cross = Math.max(12, (isVertical ? rect.width : rect.height) - 2)
+              const furnFontSize = Math.max(
+                7.5,
+                Math.min(11, Math.floor(Math.min(cross * 0.65, span / Math.max(1, furnLabel.length * 0.68)) * 2) / 2),
+              )
               return (
                 <View
                   key={piece.id}
@@ -223,25 +291,43 @@ export default function FloorPlanStage({
                   style={[
                     styles.furniture,
                     {
-                      left: boxLeft,
-                      top: boxTop,
-                      width: boxWidth,
-                      height: boxHeight,
+                      left: rect.left,
+                      top: rect.top,
+                      width: rect.width,
+                      height: rect.height,
                       borderRadius: radius,
                       backgroundColor: palette.line,
                     },
                   ]}
                 >
-                  {Math.min(piece.w, piece.h) >= 80 ? (
-                    <Text
-                      numberOfLines={1}
-                      style={[
-                        styles.furnitureLabel,
-                        { color: palette.muted, fontSize: Math.max(8, Math.min(12, Math.round(24 * scale))) },
-                      ]}
+                  {furnLabel.length > 0 ? (
+                    <View
+                      style={{
+                        position: 'absolute',
+                        left: (rect.width - span) / 2,
+                        top: (rect.height - cross) / 2,
+                        width: span,
+                        height: cross,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        transform: isVertical ? [{ rotate: '-90deg' }] : undefined,
+                      }}
                     >
-                      {piece.label.toUpperCase()}
-                    </Text>
+                      <Text
+                        numberOfLines={1}
+                        ellipsizeMode='clip'
+                        style={[
+                          styles.furnitureLabel,
+                          {
+                            color: palette.muted,
+                            fontSize: furnFontSize,
+                            textAlign: 'center',
+                          },
+                        ]}
+                      >
+                        {furnLabel}
+                      </Text>
+                    </View>
                   ) : null}
                 </View>
               )
@@ -251,29 +337,34 @@ export default function FloorPlanStage({
             const day = byTable.get(key) ?? EMPTY_DAY
             const cycle = cycles.get(key) ?? null
             const phase = phaseOf(cycle?.current ? cycle.rotation : null)
+            const touched = Boolean(cycle?.current && phase !== 'libre' && (cycle.rotation.touch?.length ?? 0) > 0)
             const inZone = zone === null || piece.zona === zone
+            const spotlight = inZone && matchesPhaseFilter(phase, touched)
             const isSelected = selected === key
-            const isLastTouched = Boolean(lastTouch?.occupied && lastTouch.key === key && inZone)
-            const fontSize = Math.max(
-              9,
-              Math.min(14, Math.round((piece.label.length > 3 ? 16 : 21) * scale)),
-            )
+            const isLastTouched = Boolean(lastTouch?.occupied && lastTouch.key === key && spotlight)
+            const labelText = String(piece.label ?? '').trim()
+            const maxByWidth = (rect.width - 4) / Math.max(1, labelText.length * 0.62)
+            const maxByHeight = rect.height * 0.68
+            const minFont = labelText.length > 5 ? 7 : 8
+            const fontSize = Math.max(minFont, Math.min(13.5, Math.floor(Math.min(maxByWidth, maxByHeight) * 2) / 2))
             const badgeSize = Math.max(14, Math.min(18, Math.round(24 * scale)))
 
             return (
               <Pressable
                 key={piece.id}
                 accessibilityRole='button'
-                accessibilityLabel={`Mesa ${piece.label}, rotaciones hoy: ${day.rotations}`}
+                accessibilityLabel={`Mesa ${labelText}, rotaciones hoy: ${day.rotations}`}
                 onPress={() => onSelect(key)}
                 style={[
                   styles.tablePress,
                   {
-                    left: boxLeft,
-                    top: boxTop,
-                    width: boxWidth,
-                    height: boxHeight,
-                    opacity: inZone ? 1 : 0.28,
+                    left: rect.left,
+                    top: rect.top,
+                    width: rect.width,
+                    height: rect.height,
+                    opacity: spotlight ? 1 : 0.16,
+                    zIndex: isSelected ? 12 : 1,
+                    transform: isSelected ? [{ scale: 1.07 }] : undefined,
                   },
                 ]}
               >
@@ -292,13 +383,19 @@ export default function FloorPlanStage({
                     },
                   ]}
                 >
-                  <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.tableLabel, { color: phaseInk(phase), fontSize }]}>
-                    {piece.label}
+                  <Text
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.7}
+                    ellipsizeMode='clip'
+                    style={[styles.tableLabel, { color: phaseInk(phase), fontSize }]}
+                  >
+                    {labelText}
                   </Text>
                 </Animated.View>
 
                 {/* Escoba (por limpiar) o plato (por irse) */}
-                {(phase === 'limpieza' || phase === 'servida') && inZone ? (
+                {(phase === 'limpieza' || phase === 'servida') && spotlight ? (
                   <View
                     pointerEvents='none'
                     style={[
@@ -336,7 +433,7 @@ export default function FloorPlanStage({
                 ) : null}
 
                 {/* Rotaciones de hoy en la esquina superior derecha */}
-                {day.rotations > 0 && inZone ? (
+                {day.rotations > 0 && spotlight ? (
                   <View
                     pointerEvents='none'
                     style={[
@@ -358,7 +455,7 @@ export default function FloorPlanStage({
               </Pressable>
             )
           })}
-        </View>
+        </Reanimated.View>
       ) : null}
 
       {/* Pastilla discreta abajo si hay último toque de gerente activo en este croquis */}
@@ -398,6 +495,11 @@ const styles = StyleSheet.create({
     borderColor: '#29c50c',
     backgroundColor: 'rgba(41, 197, 12, 0.22)',
   },
+  radarRing: {
+    position: 'absolute',
+    borderWidth: 2,
+    borderColor: '#29c50c',
+  },
   furniture: {
     position: 'absolute',
     alignItems: 'center',
@@ -415,7 +517,7 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 2,
+    paddingHorizontal: 1,
     shadowColor: '#000',
     shadowOffset: { width: 2, height: 2 },
     shadowOpacity: 0.24,

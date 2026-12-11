@@ -3,8 +3,10 @@ import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, Sty
 import { router } from 'expo-router'
 import { Bell, CheckCheck } from 'lucide-react-native'
 import { ALERT_TYPE, REPORT_TYPE, type InboxNotification } from '@/ajax/inbox.ajax'
+import { PressScale } from '@/components/motion/AnimatedPrimitives'
 import Colors from '@/constants/Colors'
 import { useColorScheme } from '@/components/useColorScheme'
+import { hapticLight, hapticSelection, hapticSuccess } from '@/libs/haptics'
 import { useAppDispatch, useAppSelector } from '@/store/hooks'
 import { reportFocused } from '@/store/slices/reportFocus.slice'
 import { signedOut } from '@/store/slices/session.slice'
@@ -75,6 +77,7 @@ export default function InboxScreen() {
 
   const handlePressItem = useCallback(
     (item: InboxNotification) => {
+      hapticLight()
       inbox.markRead(item._id)
       openNotification(item, actionContext)
     },
@@ -117,14 +120,17 @@ export default function InboxScreen() {
           Demoras, incidencias y reportes nuevos de tus locales.
         </Text>
         {inbox.unreadCount > 0 ? (
-          <Pressable
+          <PressScale
             accessibilityRole='button'
-            onPress={inbox.markAllRead}
+            onPress={() => {
+              hapticSuccess()
+              inbox.markAllRead()
+            }}
             style={[styles.markAllBtn, { backgroundColor: palette.surface, borderColor: palette.ring }]}
           >
             <CheckCheck size={14} color={palette.tint} strokeWidth={2.3} />
             <Text style={[styles.markAllText, { color: palette.text }]}>Marcar leídas</Text>
-          </Pressable>
+          </PressScale>
         ) : null}
       </View>
 
@@ -132,11 +138,14 @@ export default function InboxScreen() {
         {chips.map(chip => {
           const active = filter === chip.id
           return (
-            <Pressable
+            <PressScale
               key={chip.id}
               accessibilityRole='button'
               accessibilityState={{ selected: active }}
-              onPress={() => setFilter(chip.id)}
+              onPress={() => {
+                if (chip.id !== filter) hapticSelection()
+                setFilter(chip.id)
+              }}
               style={[
                 styles.chip,
                 active
@@ -145,7 +154,7 @@ export default function InboxScreen() {
               ]}
             >
               <Text style={[styles.chipText, { color: active ? '#2f2a1e' : palette.text }]}>{chip.label}</Text>
-            </Pressable>
+            </PressScale>
           )
         })}
       </ScrollView>

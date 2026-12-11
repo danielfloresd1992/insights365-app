@@ -1,4 +1,6 @@
+import { useEffect } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated'
 import Colors from '@/constants/Colors'
 import { useColorScheme } from '@/components/useColorScheme'
 
@@ -20,6 +22,30 @@ type BarChartRNProps = {
   note?: string
   items: BarDayItem[]
   dualShift: boolean
+}
+
+function AnimatedBar({
+  targetHeight,
+  color,
+  width,
+  delay,
+}: {
+  targetHeight: number
+  color: string
+  width: number
+  delay: number
+}) {
+  const height = useSharedValue(0)
+
+  useEffect(() => {
+    height.value = withDelay(delay, withTiming(targetHeight, { duration: 420, easing: Easing.out(Easing.cubic) }))
+  }, [targetHeight, delay, height])
+
+  const barStyle = useAnimatedStyle(() => ({
+    height: height.value,
+  }))
+
+  return <Animated.View style={[styles.bar, { backgroundColor: color, width }, barStyle]} />
 }
 
 export default function BarChartRN({ title, note, items, dualShift }: BarChartRNProps) {
@@ -55,10 +81,11 @@ export default function BarChartRN({ title, note, items, dualShift }: BarChartRN
       ) : null}
 
       <View style={[styles.plot, { borderBottomColor: palette.line }]}>
-        {items.map(item => {
+        {items.map((item, idx) => {
           const singleValue = item.single ?? item.day
           const dayHeight = Math.round(((dualShift ? item.day : singleValue) / maxVal) * barMaxHeight)
           const nightHeight = Math.round(((item.night ?? 0) / maxVal) * barMaxHeight)
+          const delay = Math.min(idx, 6) * 45
 
           return (
             <View key={item.label} style={styles.col}>
@@ -67,15 +94,11 @@ export default function BarChartRN({ title, note, items, dualShift }: BarChartRN
                   <Text style={[styles.barValue, { color: palette.muted }]}>
                     {(dualShift ? item.day : singleValue) > 0 ? (dualShift ? item.day : singleValue) : ''}
                   </Text>
-                  <View
-                    style={[
-                      styles.bar,
-                      {
-                        height: Math.max((dualShift ? item.day : singleValue) > 0 ? 4 : 0, dayHeight),
-                        backgroundColor: dayColor,
-                        width: dualShift ? 12 : 20,
-                      },
-                    ]}
+                  <AnimatedBar
+                    targetHeight={Math.max((dualShift ? item.day : singleValue) > 0 ? 4 : 0, dayHeight)}
+                    color={dayColor}
+                    width={dualShift ? 12 : 20}
+                    delay={delay}
                   />
                 </View>
                 {dualShift ? (
@@ -83,15 +106,11 @@ export default function BarChartRN({ title, note, items, dualShift }: BarChartRN
                     <Text style={[styles.barValue, { color: palette.muted }]}>
                       {(item.night ?? 0) > 0 ? item.night : ''}
                     </Text>
-                    <View
-                      style={[
-                        styles.bar,
-                        {
-                          height: Math.max((item.night ?? 0) > 0 ? 4 : 0, nightHeight),
-                          backgroundColor: nightColor,
-                          width: 12,
-                        },
-                      ]}
+                    <AnimatedBar
+                      targetHeight={Math.max((item.night ?? 0) > 0 ? 4 : 0, nightHeight)}
+                      color={nightColor}
+                      width={12}
+                      delay={delay + 30}
                     />
                   </View>
                 ) : null}

@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import AccountButton from '@/components/AccountButton'
 import Colors from '@/constants/Colors'
 import { useColorScheme } from '@/components/useColorScheme'
+import { hapticSelection } from '@/libs/haptics'
 import { useAppSelector } from '@/store/hooks'
 import ShiftReportsSection from './ShiftReports/ShiftReportsSection'
 import WeeklyReportSection from './WeeklyReport/WeeklyReportSection'
@@ -31,6 +32,7 @@ export default function ReportsPager() {
   }, [reportFocus])
 
   const chooseTab = (next: ReportTab) => {
+    if (next !== activeTab) hapticSelection()
     setActiveTab(next)
     if (next === 'weekly') setVisitedWeekly(true)
   }

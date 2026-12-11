@@ -14,8 +14,10 @@ import {
 } from 'lucide-react-native'
 import ImageViewerModal from '@/components/live/AlertWall/assets/ImageViewerModal'
 import type { GalleryPhoto } from '@/components/live/AlertWall/hook/galleryItems'
+import { FadeSlideIn, PressScale } from '@/components/motion/AnimatedPrimitives'
 import Colors from '@/constants/Colors'
 import { useColorScheme } from '@/components/useColorScheme'
+import { hapticLight } from '@/libs/haptics'
 import {
   photosOfSheet,
   type Block,
@@ -487,25 +489,32 @@ export default function ShiftReportReader({
   return (
     <View style={styles.wrap}>
       <View style={styles.sheetsList}>
-        {visibleSheets.map(sheet => (
-          <SheetCard
-            key={sheet.key}
-            sheet={sheet}
-            onOpenGallery={(title, items) => setViewer({ title, items })}
-          />
+        {visibleSheets.map((sheet, index) => (
+          <FadeSlideIn key={sheet.key} index={index}>
+            <SheetCard
+              sheet={sheet}
+              onOpenGallery={(title, items) => {
+                hapticLight()
+                setViewer({ title, items })
+              }}
+            />
+          </FadeSlideIn>
         ))}
 
         {hiddenNovelties > 0 ? (
-          <Pressable
+          <PressScale
             accessibilityRole='button'
-            onPress={() => setShowAllNovelties(true)}
+            onPress={() => {
+              hapticLight()
+              setShowAllNovelties(true)
+            }}
             style={[styles.moreNoveltiesBtn, { backgroundColor: palette.surface, borderColor: palette.ring }]}
           >
             <SymbolView name={{ ios: 'plus.circle', android: 'add_circle_outline', web: 'add_circle_outline' }} tintColor={palette.tint} size={17} />
             <Text style={[styles.moreNoveltiesText, { color: palette.text }]}>
               Ver las {hiddenNovelties} novedades restantes
             </Text>
-          </Pressable>
+          </PressScale>
         ) : null}
       </View>
 
