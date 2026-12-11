@@ -77,7 +77,7 @@ function resolveEasProjectId(): string | undefined {
   return fromExtra || fromEas || undefined
 }
 
-export async function registerDeviceForPush(): Promise<PushRegistrationState> {
+export async function registerDeviceForPush(lang: 'es' | 'en' = 'es'): Promise<PushRegistrationState> {
   if (Platform.OS === 'web') {
     const next: PushRegistrationState = {
       status: 'unsupported',
@@ -138,7 +138,7 @@ export async function registerDeviceForPush(): Promise<PushRegistrationState> {
     }
 
     const platform: 'ios' | 'android' = Platform.OS === 'ios' ? 'ios' : 'android'
-    await registerExpoPushToken(expoToken, platform)
+    await registerExpoPushToken(expoToken, platform, lang)
     await SecureStore.setItemAsync(PUSH_TOKEN_KEY, expoToken).catch(() => {})
 
     const next: PushRegistrationState = {

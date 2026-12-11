@@ -10,7 +10,10 @@ import Colors from '@/constants/Colors';
 import { useEstablishmentsRefresh } from '@/hooks/useEstablishmentsRefresh';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { useSessionCheck } from '@/hooks/useSessionCheck';
+import { useCopy } from '@/libs/i18n';
 import { store } from '@/store';
+import { useAppDispatch } from '@/store/hooks';
+import { loadPreferences } from '@/store/slices/preferences.slice';
 
 /*  LA RAÍZ DE LA APP: el store por fuera y, dentro, las pantallas según haya sesión o no (lo que en la web hacen
  *  PortalLayout y access.controller con <Navigate>).
@@ -55,9 +58,17 @@ export default function RootLayout() {
 
 // RootNavigator = «las pantallas, con la sesión ya leída del store»
 function RootNavigator() {
+  const dispatch = useAppDispatch();
   const colorScheme = useColorScheme();
+  const { text } = useCopy();
   const { status, offline, retry } = useSessionCheck();
   const signedIn = status === 'signedIn';
+
+  // Hidrata tema e idioma guardados en el dispositivo
+  useEffect(() => {
+    void dispatch(loadPreferences());
+  }, [dispatch]);
+
   // Lo que un administrador asigne o quite vale sin salir de la app
   useEstablishmentsRefresh(signedIn);
   // Registra el teléfono para push nativas y abre el reporte/aviso al tocar una notificación
@@ -77,7 +88,7 @@ function RootNavigator() {
         <Stack>
           <Stack.Protected guard={signedIn} redirectTo='/acceso'>
             <Stack.Screen name='(tabs)' options={{ headerShown: false }} />
-            <Stack.Screen name='cuenta' options={{ title: 'Tu cuenta', presentation: 'modal' }} />
+            <Stack.Screen name='cuenta' options={{ title: text.account.screenTitle, presentation: 'modal' }} />
           </Stack.Protected>
           <Stack.Protected guard={!signedIn} redirectTo='/'>
             <Stack.Screen name='acceso' options={{ headerShown: false, title: 'Iniciar sesión' }} />

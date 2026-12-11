@@ -8,6 +8,7 @@ import Colors from '@/constants/Colors';
 import { useColorScheme } from '@/components/useColorScheme';
 import { useClientOnlyValue } from '@/components/useClientOnlyValue';
 import { hapticSelection } from '@/libs/haptics';
+import { useCopy } from '@/libs/i18n';
 
 /*  LAS CUATRO PESTAÑAS
  *
@@ -18,18 +19,21 @@ import { hapticSelection } from '@/libs/haptics';
 
 type IconName = SymbolViewProps['name'];
 
-// TABS = «cada pestaña»: el archivo de su pantalla, su nombre y su icono
-const TABS: { name: string; title: string; icon: IconName }[] = [
-  { name: 'index', title: 'En vivo', icon: { ios: 'dot.radiowaves.left.and.right', android: 'sensors', web: 'sensors' } },
-  { name: 'analitica', title: 'Analítica', icon: { ios: 'chart.xyaxis.line', android: 'insights', web: 'insights' } },
-  { name: 'reportes', title: 'Reportes', icon: { ios: 'doc.text', android: 'description', web: 'description' } },
-  { name: 'avisos', title: 'Avisos', icon: { ios: 'bell', android: 'notifications', web: 'notifications' } },
+type TabKey = 'live' | 'analytics' | 'reports' | 'inbox';
+
+// TABS = «cada pestaña»: el archivo de su pantalla, su clave de texto y su icono
+const TABS: { name: string; labelKey: TabKey; icon: IconName }[] = [
+  { name: 'index', labelKey: 'live', icon: { ios: 'dot.radiowaves.left.and.right', android: 'sensors', web: 'sensors' } },
+  { name: 'analitica', labelKey: 'analytics', icon: { ios: 'chart.xyaxis.line', android: 'insights', web: 'insights' } },
+  { name: 'reportes', labelKey: 'reports', icon: { ios: 'doc.text', android: 'description', web: 'description' } },
+  { name: 'avisos', labelKey: 'inbox', icon: { ios: 'bell', android: 'notifications', web: 'notifications' } },
 ];
 
 export default function TabLayout() {
   const colorScheme = useColorScheme();
   const palette = Colors[colorScheme];
   const insets = useSafeAreaInsets();
+  const { text } = useCopy();
 
   return (
     <Tabs
@@ -59,9 +63,9 @@ export default function TabLayout() {
           key={tab.name}
           name={tab.name}
           options={{
-            title: tab.title,
-            // Reportes integra «Por turno | Semanal» en su propia cabecera superior junto al avatar
-            ...(tab.name === 'reportes' ? { headerShown: false } : {}),
+            title: text.tabs[tab.labelKey],
+            // En vivo y Reportes integran sus controles compactos en la cabecera superior junto al menú hamburguesa
+            ...(tab.name === 'reportes' || tab.name === 'index' ? { headerShown: false } : {}),
             // 24, la medida de Material para la barra de navegación
             tabBarIcon: ({ color }) => <SymbolView name={tab.icon} tintColor={color} size={24} />,
           }}

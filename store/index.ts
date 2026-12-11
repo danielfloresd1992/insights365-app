@@ -2,6 +2,7 @@ import { configureStore, createListenerMiddleware } from '@reduxjs/toolkit'
 import { clearSessionCookie } from '@/libs/cookieJar'
 import { socket } from '@/libs/socket'
 import { establishmentsSlice, loadEstablishments } from './slices/establishments.slice'
+import { languageChanged, persistPreference, preferencesSlice, themeChanged } from './slices/preferences.slice'
 import { reportFocusSlice } from './slices/reportFocus.slice'
 import { sessionSlice, signedIn, signedOut } from './slices/session.slice'
 
@@ -20,6 +21,7 @@ export const store = configureStore({
     session: sessionSlice.reducer,
     establishments: establishmentsSlice.reducer,
     reportFocus: reportFocusSlice.reducer,
+    preferences: preferencesSlice.reducer,
   },
   middleware: getDefaultMiddleware => getDefaultMiddleware().prepend(listener.middleware),
 })
@@ -41,5 +43,20 @@ listener.startListening.withTypes<RootState, AppDispatch>()({
   effect: () => {
     clearSessionCookie()
     if (socket.connected) socket.disconnect()
+  },
+})
+
+// Persiste el tema y el idioma elegidos en la pantalla de cuenta
+listener.startListening.withTypes<RootState, AppDispatch>()({
+  actionCreator: themeChanged,
+  effect: action => {
+    void persistPreference('theme', action.payload)
+  },
+})
+
+listener.startListening.withTypes<RootState, AppDispatch>()({
+  actionCreator: languageChanged,
+  effect: action => {
+    void persistPreference('language', action.payload)
   },
 })

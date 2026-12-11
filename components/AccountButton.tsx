@@ -1,12 +1,15 @@
-import { Pressable, StyleSheet, Text } from 'react-native'
+import { StyleSheet } from 'react-native'
 import { useRouter } from 'expo-router'
+import { Menu } from 'lucide-react-native'
+import { PressScale } from '@/components/motion/AnimatedPrimitives'
 import { useThemeColor } from '@/components/Themed'
+import { hapticSelection } from '@/libs/haptics'
 import { useAppSelector } from '@/store/hooks'
 
-/*  EL CÍRCULO DE QUIEN ESTÁ DENTRO, arriba a la derecha de cada pestaña (el de PortalHeader en la web). Lleva sus
- *  iniciales y abre la pantalla de la cuenta (app/cuenta.tsx), donde están sus locales y «Cerrar sesión». */
+/*  BOTÓN DE MENÚ (hamburguesa) arriba a la derecha de cada pestaña.
+ *  Abre la pantalla de la cuenta / menú (app/cuenta.tsx), donde están los datos del usuario, sus locales, estado de
+ *  notificaciones y «Cerrar sesión». `initialsOf` se exporta para el avatar dentro de app/cuenta.tsx. */
 
-// initialsOf = «las iniciales del nombre, para el círculo del usuario» (como PortalHeader)
 export function initialsOf(name: string) {
   return name
     .trim()
@@ -25,20 +28,29 @@ export default function AccountButton() {
   const line = useThemeColor({}, 'line')
 
   return (
-    <Pressable
-      role='button'
-      aria-label={`Tu cuenta: ${name}`}
-      onPress={() => router.push('/cuenta')}
+    <PressScale
+      accessibilityRole='button'
+      accessibilityLabel={name ? `Menú y cuenta: ${name}` : 'Abrir menú'}
+      onPress={() => {
+        hapticSelection()
+        router.push('/cuenta')
+      }}
       hitSlop={8}
-      style={({ pressed }) => [styles.circle, { backgroundColor: surface, borderColor: line }, pressed && styles.pressed]}
+      style={[styles.button, { backgroundColor: surface, borderColor: line }]}
     >
-      <Text style={[styles.initials, { color: text }]}>{initialsOf(name) || '·'}</Text>
-    </Pressable>
+      <Menu size={19} color={text} strokeWidth={2.1} />
+    </PressScale>
   )
 }
 
 const styles = StyleSheet.create({
-  circle: { width: 34, height: 34, borderRadius: 17, borderWidth: 1, alignItems: 'center', justifyContent: 'center', marginHorizontal: 16 },
-  initials: { fontSize: 13, fontWeight: '700' },
-  pressed: { opacity: 0.7 },
+  button: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginHorizontal: 14,
+  },
 })

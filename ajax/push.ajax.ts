@@ -6,10 +6,14 @@ import { http } from '@/libs/http'
  *  - POST /push/expo/remove    { token }
  */
 
-export async function registerExpoPushToken(token: string, platform: 'ios' | 'android'): Promise<void> {
+export async function registerExpoPushToken(
+  token: string,
+  platform: 'ios' | 'android',
+  lang: 'es' | 'en' = 'es',
+): Promise<void> {
   await http.post('/push/expo/register', {
     app: 'insights365',
-    lang: 'es',
+    lang,
     token,
     platform,
   })
