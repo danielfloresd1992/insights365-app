@@ -64,6 +64,7 @@ export default function ShiftReportsSection() {
   const [preferredShift, setPreferredShift] = useState<ShiftName | null>(null)
   const [directDocId, setDirectDocId] = useState<string | null>(null)
   const [activeSection, setActiveSection] = useState<SheetSection | null>(null)
+  const [noveltyLimit, setNoveltyLimit] = useState(3)
   const [localModalOpen, setLocalModalOpen] = useState(false)
   const [monthModalOpen, setMonthModalOpen] = useState(false)
   const [sectionsOpen, setSectionsOpen] = useState(false)
@@ -129,14 +130,19 @@ export default function ShiftReportsSection() {
 
   const docLoad = useShiftDocument(activeDocId)
 
-  // Al cambiar de informe, vuelve a «Todo» en el filtro de secciones
+  // Al cambiar de informe, vuelve a «Todo» en el filtro de secciones y reinicia el lote progresivo de novedades
   useEffect(() => {
     setActiveSection(null)
+    setNoveltyLimit(3)
   }, [activeDocId])
 
   const sheets = useMemo(
     () => (docLoad.data && establishment ? buildSheets(docLoad.data, establishment) : []),
     [docLoad.data, establishment],
+  )
+  const totalNovelties = useMemo(
+    () => sheets.filter(sheet => sheet.section === 'novelties').length,
+    [sheets],
   )
   const sectionCounts = useMemo(
     () =>
@@ -393,7 +399,18 @@ export default function ShiftReportsSection() {
 
       {/* Cuerpo del informe con gesto de deslizamiento lateral para cambiar de fecha */}
       <Animated.View style={[styles.swipeBody, { transform: [{ translateX: dragX }] }]} {...panResponder.panHandlers}>
-        <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={styles.scrollContent}
+          scrollEventThrottle={100}
+          onScroll={event => {
+            if (activeSection !== null || noveltyLimit >= totalNovelties) return
+            const { layoutMeasurement, contentOffset, contentSize } = event.nativeEvent
+            if (layoutMeasurement.height + contentOffset.y >= contentSize.height - 260) {
+              setNoveltyLimit(prev => Math.min(totalNovelties, prev + 3))
+            }
+          }}
+        >
           {listLoad.status === 'loading' ? (
             <View style={styles.centerBox}>
               <ActivityIndicator color={palette.tint} />
@@ -440,6 +457,7 @@ export default function ShiftReportsSection() {
                 sheets={sheets}
                 establishmentName={establishment.name}
                 activeSection={activeSection}
+                noveltyLimit={noveltyLimit}
               />
             </Reanimated.View>
           )}

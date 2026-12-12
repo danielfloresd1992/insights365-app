@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { SymbolView } from 'expo-symbols'
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import {
   ChefHat,
   ClipboardList,
@@ -14,7 +13,7 @@ import {
 } from 'lucide-react-native'
 import ImageViewerModal from '@/components/live/AlertWall/assets/ImageViewerModal'
 import type { GalleryPhoto } from '@/components/live/AlertWall/hook/galleryItems'
-import { FadeSlideIn, PressScale } from '@/components/motion/AnimatedPrimitives'
+import { FadeSlideIn } from '@/components/motion/AnimatedPrimitives'
 import Colors from '@/constants/Colors'
 import { useColorScheme } from '@/components/useColorScheme'
 import { hapticLight } from '@/libs/haptics'
@@ -451,32 +450,33 @@ export default function ShiftReportReader({
   sheets,
   establishmentName,
   activeSection,
+  noveltyLimit = INITIAL_NOVELTIES,
 }: {
   sheets: Sheet[]
   establishmentName: string
   activeSection: SheetSection | null
+  noveltyLimit?: number
 }) {
   const scheme = useColorScheme()
   const palette = Colors[scheme]
-  const [showAllNovelties, setShowAllNovelties] = useState(false)
   const [viewer, setViewer] = useState<{ title: string; items: GalleryPhoto[] } | null>(null)
 
   const visibleSheets = useMemo(() => {
     const filtered = activeSection ? sheets.filter(sheet => sheet.section === activeSection) : sheets
-    if (showAllNovelties || activeSection === 'novelties') return filtered
+    if (activeSection === 'novelties') return filtered
     let noveltyCount = 0
     return filtered.filter(sheet => {
       if (sheet.section !== 'novelties') return true
       noveltyCount += 1
-      return noveltyCount <= INITIAL_NOVELTIES
+      return noveltyCount <= noveltyLimit
     })
-  }, [sheets, activeSection, showAllNovelties])
+  }, [sheets, activeSection, noveltyLimit])
 
   const hiddenNovelties = useMemo(() => {
-    if (showAllNovelties || activeSection !== null) return 0
+    if (activeSection !== null) return 0
     const total = sheets.filter(sheet => sheet.section === 'novelties').length
-    return Math.max(0, total - INITIAL_NOVELTIES)
-  }, [sheets, showAllNovelties, activeSection])
+    return Math.max(0, total - noveltyLimit)
+  }, [sheets, activeSection, noveltyLimit])
 
   if (sheets.length === 0) {
     return (
@@ -502,19 +502,12 @@ export default function ShiftReportReader({
         ))}
 
         {hiddenNovelties > 0 ? (
-          <PressScale
-            accessibilityRole='button'
-            onPress={() => {
-              hapticLight()
-              setShowAllNovelties(true)
-            }}
-            style={[styles.moreNoveltiesBtn, { backgroundColor: palette.surface, borderColor: palette.ring }]}
-          >
-            <SymbolView name={{ ios: 'plus.circle', android: 'add_circle_outline', web: 'add_circle_outline' }} tintColor={palette.tint} size={17} />
-            <Text style={[styles.moreNoveltiesText, { color: palette.text }]}>
-              Ver las {hiddenNovelties} novedades restantes
+          <View style={styles.loadingMoreRow}>
+            <ActivityIndicator size='small' color={palette.tint} />
+            <Text style={[styles.loadingMoreText, { color: palette.muted }]}>
+              Cargando más novedades…
             </Text>
-          </PressScale>
+          </View>
         ) : null}
       </View>
 
@@ -854,17 +847,15 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 19,
   },
-  moreNoveltiesBtn: {
-    height: 44,
-    borderRadius: 12,
-    borderWidth: 1,
+  loadingMoreRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
+    paddingVertical: 14,
   },
-  moreNoveltiesText: {
-    fontSize: 14,
+  loadingMoreText: {
+    fontSize: 12.5,
     fontWeight: '600',
   },
   emptyBox: {
