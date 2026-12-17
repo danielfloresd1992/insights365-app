@@ -17,6 +17,7 @@ import { FadeSlideIn } from '@/components/motion/AnimatedPrimitives'
 import Colors from '@/constants/Colors'
 import { useColorScheme } from '@/components/useColorScheme'
 import { hapticLight } from '@/libs/haptics'
+import { useLanguage } from '@/libs/i18n'
 import {
   photosOfSheet,
   type Block,
@@ -40,25 +41,53 @@ import {
  *  - Fotos ampliables en ImageViewerModal; en novedades se enseñan 3 y el resto tras «Ver las N restantes».
  */
 
-const SECTION_LABELS: Record<SheetSection, string> = {
-  cover: 'Portada',
-  summary: 'Resumen',
-  firstAttention: '1.ª atención',
-  prep: 'Preparación',
-  cleaning: 'Limpieza',
-  touches: 'Toques',
-  novelties: 'Novedades',
+const SECTION_LABELS: Record<'es' | 'en', Record<SheetSection, string>> = {
+  es: {
+    cover: 'Portada',
+    summary: 'Resumen',
+    firstAttention: '1.ª atención',
+    prep: 'Preparación',
+    cleaning: 'Limpieza',
+    touches: 'Toques',
+    novelties: 'Novedades',
+  },
+  en: {
+    cover: 'Cover',
+    summary: 'Summary',
+    firstAttention: '1st attention',
+    prep: 'Preparation',
+    cleaning: 'Cleaning',
+    touches: 'Touches',
+    novelties: 'Novelties',
+  },
 }
 
-const SUMMARY_GROUP_LABEL: Record<SummarySection, string> = {
-  preshift: 'Pre-shift',
-  tables: 'Mesas',
-  firstAttention: 'Primera atención',
-  kitchen: 'Cocina',
-  bar: 'Barra',
-  cleaning: 'Limpieza',
-  managers: 'Gerentes',
-  floor: 'Salón',
+const SUMMARY_GROUP_LABEL: Record<'es' | 'en', Record<SummarySection, string>> = {
+  es: {
+    preshift: 'Pre-shift',
+    tables: 'Mesas',
+    firstAttention: 'Primera atención',
+    kitchen: 'Cocina',
+    bar: 'Barra',
+    cleaning: 'Limpieza',
+    managers: 'Gerentes',
+    floor: 'Salón',
+  },
+  en: {
+    preshift: 'Pre-shift',
+    tables: 'Tables',
+    firstAttention: 'First attention',
+    kitchen: 'Kitchen',
+    bar: 'Bar',
+    cleaning: 'Cleaning',
+    managers: 'Managers',
+    floor: 'Floor',
+  },
+}
+
+const COVER_SHIFT_LABEL: Record<'es' | 'en', Record<'day' | 'night' | 'all', string>> = {
+  es: { day: 'TURNO DIURNO', night: 'TURNO NOCTURNO', all: 'TURNO ÚNICO' },
+  en: { day: 'DAY SHIFT', night: 'NIGHT SHIFT', all: 'SINGLE SHIFT' },
 }
 
 const SUMMARY_GROUP_ORDER: SummarySection[] = ['tables', 'firstAttention', 'kitchen', 'cleaning', 'bar', 'managers', 'preshift', 'floor']
@@ -80,10 +109,14 @@ const SUMMARY_GROUP_STYLE: Record<
 
 const INITIAL_NOVELTIES = 3
 
-function CoverCard({ cover }: { cover: CoverData }) {
+function CoverCard({ cover, lang }: { cover: CoverData; lang: 'es' | 'en' }) {
   const scheme = useColorScheme()
   const palette = Colors[scheme]
-  const whenText = cover.when ? `${cover.when.weekday}, ${cover.when.day} de ${cover.when.month} de ${cover.when.year}` : cover.date
+  const whenText = cover.when
+    ? lang === 'en'
+      ? `${cover.when.weekday}, ${cover.when.month} ${cover.when.day}, ${cover.when.year}`
+      : `${cover.when.weekday}, ${cover.when.day} de ${cover.when.month} de ${cover.when.year}`
+    : cover.date
 
   return (
     <View style={[styles.coverCard, { backgroundColor: '#25211a', borderColor: palette.line }]}>
@@ -93,7 +126,7 @@ function CoverCard({ cover }: { cover: CoverData }) {
       <View style={styles.coverOverlay}>
         <View style={styles.coverTopRow}>
           <View style={styles.shiftPill}>
-            <Text style={styles.shiftPillText}>TURNO {cover.shift.toUpperCase()}</Text>
+            <Text style={styles.shiftPillText}>{COVER_SHIFT_LABEL[lang][cover.shiftKey]}</Text>
           </View>
           <Text style={styles.coverDateShort}>{cover.date}</Text>
         </View>
@@ -107,9 +140,10 @@ function CoverCard({ cover }: { cover: CoverData }) {
   )
 }
 
-function SummaryBlock({ lines }: { lines: SummaryLine[] }) {
+function SummaryBlock({ lines, lang }: { lines: SummaryLine[]; lang: 'es' | 'en' }) {
   const scheme = useColorScheme()
   const palette = Colors[scheme]
+  const isEn = lang === 'en'
 
   const grouped = useMemo(() => {
     const map = new Map<SummarySection, SummaryLine[]>()
@@ -120,10 +154,10 @@ function SummaryBlock({ lines }: { lines: SummaryLine[] }) {
     }
     return SUMMARY_GROUP_ORDER.filter(section => map.has(section)).map(section => ({
       section,
-      title: SUMMARY_GROUP_LABEL[section],
+      title: SUMMARY_GROUP_LABEL[lang][section],
       items: map.get(section) ?? [],
     }))
-  }, [lines])
+  }, [lines, lang])
 
   return (
     <View style={styles.summaryGrid}>
@@ -171,7 +205,8 @@ function SummaryBlock({ lines }: { lines: SummaryLine[] }) {
                 return (
                   <View key={`${group.section}-${index}`} style={[styles.absentBox, index > 0 && { borderTopColor: palette.line, borderTopWidth: StyleSheet.hairlineWidth }]}>
                     <Text style={[styles.absentText, { color: palette.muted }]}>
-                      Sin toques registrados: {item.names.join(', ')}
+                      {isEn ? 'No touches recorded: ' : 'Sin toques registrados: '}
+                      {item.names.join(', ')}
                     </Text>
                   </View>
                 )
@@ -265,7 +300,7 @@ function ImagesStrip({
             valid.length > 1 && styles.photoHalf,
           ]}
         >
-          <Image source={{ uri: item.src }} style={styles.photoImg} resizeMode={fit} />
+          <Image source={{ uri: item.src }} style={styles.photoImg} resizeMode='stretch' />
           {item.caption ? (
             <View style={[styles.photoCaptionBox, { backgroundColor: palette.ctl, borderTopColor: palette.line }]}>
               <Text style={[styles.photoCaption, { color: palette.text }]} numberOfLines={2}>
@@ -279,12 +314,21 @@ function ImagesStrip({
   )
 }
 
-function SheetCard({ sheet, onOpenGallery }: { sheet: Sheet; onOpenGallery: (title: string, photos: GalleryPhoto[]) => void }) {
+function SheetCard({
+  sheet,
+  lang,
+  onOpenGallery,
+}: {
+  sheet: Sheet
+  lang: 'es' | 'en'
+  onOpenGallery: (title: string, photos: GalleryPhoto[]) => void
+}) {
   const scheme = useColorScheme()
   const palette = Colors[scheme]
+  const isEn = lang === 'en'
 
   if (sheet.cover) {
-    return <CoverCard cover={sheet.cover} />
+    return <CoverCard cover={sheet.cover} lang={lang} />
   }
 
   const openFromBlock = (photos: GalleryPhoto[]) => {
@@ -294,7 +338,7 @@ function SheetCard({ sheet, onOpenGallery }: { sheet: Sheet; onOpenGallery: (tit
 
   const renderBlock = (block: Block, index: number) => {
     if (block.type === 'summary') {
-      return <SummaryBlock key={index} lines={block.lines} />
+      return <SummaryBlock key={index} lines={block.lines} lang={lang} />
     }
     if (block.type === 'dynamic') {
       return (
@@ -341,10 +385,18 @@ function SheetCard({ sheet, onOpenGallery }: { sheet: Sheet; onOpenGallery: (tit
           {block.rows.length > 0 ? (
             <View style={[styles.table, { borderColor: palette.line }]}>
               <View style={[styles.tableRow, styles.tableHead, { backgroundColor: palette.ctl, borderBottomColor: palette.line }]}>
-                <Text style={[styles.tableCell, styles.tableHeadText, { flex: 1.6, color: palette.muted }]}>Plato</Text>
-                <Text style={[styles.tableCell, styles.tableHeadText, { color: palette.muted }]}>Prom.</Text>
-                <Text style={[styles.tableCell, styles.tableHeadText, { color: palette.muted }]}>Límite</Text>
-                <Text style={[styles.tableCell, styles.tableHeadText, { color: palette.muted }]}>Dem.</Text>
+                <Text style={[styles.tableCell, styles.tableHeadText, { flex: 1.6, color: palette.muted }]}>
+                  {isEn ? 'Dish' : 'Plato'}
+                </Text>
+                <Text style={[styles.tableCell, styles.tableHeadText, { color: palette.muted }]}>
+                  {isEn ? 'Avg.' : 'Prom.'}
+                </Text>
+                <Text style={[styles.tableCell, styles.tableHeadText, { color: palette.muted }]}>
+                  {isEn ? 'Limit' : 'Límite'}
+                </Text>
+                <Text style={[styles.tableCell, styles.tableHeadText, { color: palette.muted }]}>
+                  {isEn ? 'Del.' : 'Dem.'}
+                </Text>
               </View>
               {block.rows.map(row => (
                 <View key={row.name} style={[styles.tableRow, { borderBottomColor: palette.line }]}>
@@ -390,11 +442,11 @@ function SheetCard({ sheet, onOpenGallery }: { sheet: Sheet; onOpenGallery: (tit
         <View key={index} style={styles.blockStack}>
           <View style={styles.preShiftRow}>
             <View style={[styles.subChip, { flex: 1, backgroundColor: palette.ctl, borderColor: palette.line }]}>
-              <Text style={[styles.subChipLabel, { color: palette.muted }]}>Inicio</Text>
+              <Text style={[styles.subChipLabel, { color: palette.muted }]}>{isEn ? 'Start' : 'Inicio'}</Text>
               <Text style={[styles.subChipValue, { color: palette.text }]}>{block.start || '—'}</Text>
             </View>
             <View style={[styles.subChip, { flex: 1, backgroundColor: palette.ctl, borderColor: palette.line }]}>
-              <Text style={[styles.subChipLabel, { color: palette.muted }]}>Fin</Text>
+              <Text style={[styles.subChipLabel, { color: palette.muted }]}>{isEn ? 'End' : 'Fin'}</Text>
               <Text style={[styles.subChipValue, { color: palette.text }]}>{block.end || '—'}</Text>
             </View>
           </View>
@@ -438,7 +490,7 @@ function SheetCard({ sheet, onOpenGallery }: { sheet: Sheet; onOpenGallery: (tit
   return (
     <View style={[styles.sheetCard, { backgroundColor: palette.surface, borderColor: palette.line }]}>
       <View style={styles.sheetHeader}>
-        <Text style={[styles.sheetSectionTag, { color: palette.liveText }]}>{SECTION_LABELS[sheet.section].toUpperCase()}</Text>
+        <Text style={[styles.sheetSectionTag, { color: palette.liveText }]}>{SECTION_LABELS[lang][sheet.section].toUpperCase()}</Text>
         {sheet.title ? <Text style={[styles.sheetTitle, { color: palette.text }]}>{sheet.title}</Text> : null}
       </View>
       <View style={styles.sheetBody}>{sheet.blocks.map(renderBlock)}</View>
@@ -459,6 +511,8 @@ export default function ShiftReportReader({
 }) {
   const scheme = useColorScheme()
   const palette = Colors[scheme]
+  const lang = useLanguage()
+  const isEn = lang === 'en'
   const [viewer, setViewer] = useState<{ title: string; items: GalleryPhoto[] } | null>(null)
 
   const visibleSheets = useMemo(() => {
@@ -481,7 +535,9 @@ export default function ShiftReportReader({
   if (sheets.length === 0) {
     return (
       <View style={[styles.emptyBox, { backgroundColor: palette.ctl, borderColor: palette.line }]}>
-        <Text style={[styles.emptyTitle, { color: palette.text }]}>Este informe todavía no tiene páginas.</Text>
+        <Text style={[styles.emptyTitle, { color: palette.text }]}>
+          {isEn ? 'This report has no pages yet.' : 'Este informe todavía no tiene páginas.'}
+        </Text>
       </View>
     )
   }
@@ -493,6 +549,7 @@ export default function ShiftReportReader({
           <FadeSlideIn key={sheet.key} index={index}>
             <SheetCard
               sheet={sheet}
+              lang={lang}
               onOpenGallery={(title, items) => {
                 hapticLight()
                 setViewer({ title, items })
@@ -505,7 +562,7 @@ export default function ShiftReportReader({
           <View style={styles.loadingMoreRow}>
             <ActivityIndicator size='small' color={palette.tint} />
             <Text style={[styles.loadingMoreText, { color: palette.muted }]}>
-              Cargando más novedades…
+              {isEn ? 'Loading more novelties…' : 'Cargando más novedades…'}
             </Text>
           </View>
         ) : null}

@@ -7,6 +7,7 @@ import { PressScale } from '@/components/motion/AnimatedPrimitives'
 import Colors from '@/constants/Colors'
 import { useColorScheme } from '@/components/useColorScheme'
 import { hapticLight, hapticSelection } from '@/libs/haptics'
+import { useLanguage } from '@/libs/i18n'
 import { useAppDispatch, useAppSelector } from '@/store/hooks'
 import { loadEstablishments } from '@/store/slices/establishments.slice'
 import { reportFocusCleared } from '@/store/slices/reportFocus.slice'
@@ -14,7 +15,7 @@ import EstablishmentModal from '../EstablishmentModal'
 import DateShiftToast, { type DateShiftNotice } from './assets/DateShiftToast'
 import DayStrip from './assets/DayStrip'
 import MonthPickerModal from './assets/MonthPickerModal'
-import SectionsSheetModal, { SECTION_LABELS } from './assets/SectionsSheetModal'
+import SectionsSheetModal, { SECTION_LABELS_I18N } from './assets/SectionsSheetModal'
 import ShiftReportReader from './assets/ShiftReportReader'
 import { buildSheets, SECTION_ORDER, type SheetSection } from './hook/sheetModel'
 import { dayLabel, dayRows, daysDescending, expectedShifts, monthOf, monthRange, todayOf } from './hook/shiftData'
@@ -29,27 +30,41 @@ import { failureMessage, useShiftDocument, useShiftDocuments } from './hook/useS
  *  - Botón flotante «☰ Secciones» abajo a la derecha que abre la hoja de secciones sin ocupar espacio arriba.
  */
 
-const SHIFT_FULL_LABEL: Record<ShiftName, string> = {
-  day: 'Turno diurno',
-  night: 'Turno nocturno',
-  all: 'Turno único',
+const SHIFT_FULL_LABEL: Record<'es' | 'en', Record<ShiftName, string>> = {
+  es: {
+    day: 'Turno diurno',
+    night: 'Turno nocturno',
+    all: 'Turno único',
+  },
+  en: {
+    day: 'Day shift',
+    night: 'Night shift',
+    all: 'Single shift',
+  },
 }
 
-const SHORT_MONTHS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic']
+const SHORT_MONTHS = {
+  es: ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'],
+  en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+} as const
 
-function shortMonthLabel(month: string): string {
+function shortMonthLabel(month: string, lang: 'es' | 'en'): string {
   const [year, num] = month.split('-').map(Number)
-  return `${SHORT_MONTHS[(num || 1) - 1] ?? ''} ${year}`
+  return `${SHORT_MONTHS[lang][(num || 1) - 1] ?? ''} ${year}`
 }
 
-function toastDateLabel(date: string): string {
-  const formatted = dayLabel(date, 'es', true)
-  return formatted.replace(/\s+de\s+\d{4}$/, '')
+function toastDateLabel(date: string, lang: 'es' | 'en'): string {
+  const formatted = dayLabel(date, lang, true)
+  return lang === 'en' ? formatted.replace(/,\s*\d{4}$/, '') : formatted.replace(/\s+de\s+\d{4}$/, '')
 }
 
 export default function ShiftReportsSection() {
   const scheme = useColorScheme()
   const palette = Colors[scheme]
+  const lang = useLanguage()
+  const isEn = lang === 'en'
+  const sectionLabels = SECTION_LABELS_I18N[lang]
+  const shiftLabels = SHIFT_FULL_LABEL[lang]
   const dispatch = useAppDispatch()
   const establishments = useAppSelector(state => state.establishments)
   const items = establishments.items
@@ -88,13 +103,13 @@ export default function ShiftReportsSection() {
       toastSeq.current += 1
       setToast({
         id: toastSeq.current,
-        dateLabel: toastDateLabel(reportFocus.date),
-        shiftLabel: reportFocus.shift ? SHIFT_FULL_LABEL[reportFocus.shift] : 'Reporte abierto',
+        dateLabel: toastDateLabel(reportFocus.date, lang),
+        shiftLabel: reportFocus.shift ? shiftLabels[reportFocus.shift] : isEn ? 'Report opened' : 'Reporte abierto',
         shift: reportFocus.shift,
       })
     }
     dispatch(reportFocusCleared())
-  }, [reportFocus, dispatch])
+  }, [reportFocus, dispatch, lang, isEn, shiftLabels])
 
   const establishment =
     items.find(item => item._id === chosenLocalId) ?? items.find(item => item.isActive) ?? items[0] ?? null
@@ -137,8 +152,8 @@ export default function ShiftReportsSection() {
   }, [activeDocId])
 
   const sheets = useMemo(
-    () => (docLoad.data && establishment ? buildSheets(docLoad.data, establishment) : []),
-    [docLoad.data, establishment],
+    () => (docLoad.data && establishment ? buildSheets(docLoad.data, establishment, lang) : []),
+    [docLoad.data, establishment, lang],
   )
   const totalNovelties = useMemo(
     () => sheets.filter(sheet => sheet.section === 'novelties').length,
@@ -153,15 +168,18 @@ export default function ShiftReportsSection() {
     [sheets],
   )
 
-  const showToast = useCallback((date: string, shift: ShiftName | null, hasDoc: boolean) => {
-    toastSeq.current += 1
-    setToast({
-      id: toastSeq.current,
-      dateLabel: toastDateLabel(date),
-      shiftLabel: hasDoc && shift ? SHIFT_FULL_LABEL[shift] : 'Sin informe entregado',
-      shift: hasDoc ? shift : null,
-    })
-  }, [])
+  const showToast = useCallback(
+    (date: string, shift: ShiftName | null, hasDoc: boolean) => {
+      toastSeq.current += 1
+      setToast({
+        id: toastSeq.current,
+        dateLabel: toastDateLabel(date, lang),
+        shiftLabel: hasDoc && shift ? shiftLabels[shift] : isEn ? 'No report delivered' : 'Sin informe entregado',
+        shift: hasDoc ? shift : null,
+      })
+    },
+    [lang, isEn, shiftLabels],
+  )
 
   const pickDate = useCallback(
     (date: string, fromSwipe: 'older' | 'newer' | 'none' = 'none') => {
@@ -209,14 +227,21 @@ export default function ShiftReportsSection() {
       if (!target) return
       if (target.date === effectiveDate) {
         hapticSelection()
-        const edge = direction === 'older' ? 'Primer informe del mes' : 'Último informe del mes'
+        const edge =
+          direction === 'older'
+            ? isEn
+              ? 'First report of the month'
+              : 'Primer informe del mes'
+            : isEn
+              ? 'Latest report of the month'
+              : 'Último informe del mes'
         toastSeq.current += 1
-        setToast({ id: toastSeq.current, dateLabel: toastDateLabel(target.date), shiftLabel: edge, shift: activeShift })
+        setToast({ id: toastSeq.current, dateLabel: toastDateLabel(target.date, lang), shiftLabel: edge, shift: activeShift })
         return
       }
       pickDate(target.date, direction)
     },
-    [rows, effectiveDate, activeShift, pickDate],
+    [rows, effectiveDate, activeShift, pickDate, isEn, lang],
   )
 
   const stepRef = useRef(stepDayBySwipe)
@@ -277,18 +302,22 @@ export default function ShiftReportsSection() {
       <View style={[styles.container, { backgroundColor: palette.page }]}>
         {establishments.status === 'failed' ? (
           <View style={[styles.errorCard, { backgroundColor: palette.dangerBg }]}>
-            <Text style={[styles.errorText, { color: palette.danger }]}>No se pudieron traer tus establecimientos.</Text>
+            <Text style={[styles.errorText, { color: palette.danger }]}>
+              {isEn ? 'Could not load your locations.' : 'No se pudieron traer tus establecimientos.'}
+            </Text>
             <Pressable
               onPress={() => void dispatch(loadEstablishments({ force: true }))}
               style={[styles.retryBtn, { backgroundColor: palette.surface, borderColor: palette.ring }]}
             >
-              <Text style={[styles.retryText, { color: palette.text }]}>Reintentar</Text>
+              <Text style={[styles.retryText, { color: palette.text }]}>{isEn ? 'Retry' : 'Reintentar'}</Text>
             </Pressable>
           </View>
         ) : (
           <View style={styles.centerBox}>
             <ActivityIndicator color={palette.tint} />
-            <Text style={[styles.mutedText, { color: palette.muted }]}>Cargando establecimientos…</Text>
+            <Text style={[styles.mutedText, { color: palette.muted }]}>
+              {isEn ? 'Loading locations…' : 'Cargando establecimientos…'}
+            </Text>
           </View>
         )}
       </View>
@@ -299,9 +328,13 @@ export default function ShiftReportsSection() {
     return (
       <View style={[styles.container, { backgroundColor: palette.page }]}>
         <View style={[styles.emptyCard, { backgroundColor: palette.ctl, borderColor: palette.line }]}>
-          <Text style={[styles.emptyTitle, { color: palette.text }]}>Tu cuenta aún no tiene establecimientos</Text>
+          <Text style={[styles.emptyTitle, { color: palette.text }]}>
+            {isEn ? 'Your account has no locations yet' : 'Tu cuenta aún no tiene establecimientos'}
+          </Text>
           <Text style={[styles.emptyDesc, { color: palette.muted }]}>
-            Cuando tu contacto de Jarvis365 los asocie a la cuenta, aquí verás los reportes de cada turno.
+            {isEn
+              ? 'Once your Jarvis365 contact links them, shift reports will appear here.'
+              : 'Cuando tu contacto de Jarvis365 los asocie a la cuenta, aquí verás los reportes de cada turno.'}
           </Text>
         </View>
       </View>
@@ -329,7 +362,7 @@ export default function ShiftReportsSection() {
           onPress={() => setMonthModalOpen(true)}
           style={[styles.monthPill, { backgroundColor: palette.surface, borderColor: palette.line }]}
         >
-          <Text style={[styles.monthPillText, { color: palette.text }]}>{shortMonthLabel(month)}</Text>
+          <Text style={[styles.monthPillText, { color: palette.text }]}>{shortMonthLabel(month, lang)}</Text>
           <SymbolView name={{ ios: 'chevron.down', android: 'expand_more', web: 'expand_more' }} tintColor={palette.muted} size={14} />
         </Pressable>
       </View>
@@ -363,7 +396,7 @@ export default function ShiftReportsSection() {
                     { color: activeShift === 'day' && dayAvailable ? '#2f2a1e' : palette.muted },
                   ]}
                 >
-                  Día
+                  {isEn ? 'Day' : 'Día'}
                 </Text>
               </Pressable>
 
@@ -389,7 +422,7 @@ export default function ShiftReportsSection() {
                     { color: activeShift === 'night' && nightAvailable ? '#2f2a1e' : palette.muted },
                   ]}
                 >
-                  Noche
+                  {isEn ? 'Night' : 'Noche'}
                 </Text>
               </Pressable>
             </View>
@@ -414,32 +447,42 @@ export default function ShiftReportsSection() {
           {listLoad.status === 'loading' ? (
             <View style={styles.centerBox}>
               <ActivityIndicator color={palette.tint} />
-              <Text style={[styles.mutedText, { color: palette.muted }]}>Buscando reportes de {shortMonthLabel(month)}…</Text>
+              <Text style={[styles.mutedText, { color: palette.muted }]}>
+                {isEn
+                  ? `Loading reports for ${shortMonthLabel(month, lang)}…`
+                  : `Buscando reportes de ${shortMonthLabel(month, lang)}…`}
+              </Text>
             </View>
           ) : listLoad.status === 'failed' ? (
             <View style={[styles.errorCard, { backgroundColor: palette.dangerBg }]}>
               <Text style={[styles.errorText, { color: palette.danger }]}>{failureMessage(listLoad.failure)}</Text>
               <Pressable onPress={listLoad.retry} style={[styles.retryBtn, { backgroundColor: palette.surface, borderColor: palette.ring }]}>
-                <Text style={[styles.retryText, { color: palette.text }]}>Reintentar</Text>
+                <Text style={[styles.retryText, { color: palette.text }]}>{isEn ? 'Retry' : 'Reintentar'}</Text>
               </Pressable>
             </View>
           ) : !activeDocId ? (
             <View style={[styles.emptyCard, { backgroundColor: palette.ctl, borderColor: palette.line }]}>
-              <Text style={[styles.emptyTitle, { color: palette.text }]}>No hay informe entregado ese día</Text>
+              <Text style={[styles.emptyTitle, { color: palette.text }]}>
+                {isEn ? 'No report delivered for this day' : 'No hay informe entregado ese día'}
+              </Text>
               <Text style={[styles.emptyDesc, { color: palette.muted }]}>
-                Desliza de lado o elige un día con punto verde arriba.
+                {isEn
+                  ? 'Swipe sideways or pick a day with a green dot above.'
+                  : 'Desliza de lado o elige un día con punto verde arriba.'}
               </Text>
             </View>
           ) : docLoad.status === 'loading' ? (
             <View style={styles.centerBox}>
               <ActivityIndicator color={palette.tint} />
-              <Text style={[styles.mutedText, { color: palette.muted }]}>Cargando las hojas del informe…</Text>
+              <Text style={[styles.mutedText, { color: palette.muted }]}>
+                {isEn ? 'Loading report sheets…' : 'Cargando las hojas del informe…'}
+              </Text>
             </View>
           ) : docLoad.status === 'failed' || !docLoad.data ? (
             <View style={[styles.errorCard, { backgroundColor: palette.dangerBg }]}>
               <Text style={[styles.errorText, { color: palette.danger }]}>{failureMessage(docLoad.failure)}</Text>
               <Pressable onPress={docLoad.retry} style={[styles.retryBtn, { backgroundColor: palette.surface, borderColor: palette.ring }]}>
-                <Text style={[styles.retryText, { color: palette.text }]}>Reintentar</Text>
+                <Text style={[styles.retryText, { color: palette.text }]}>{isEn ? 'Retry' : 'Reintentar'}</Text>
               </Pressable>
             </View>
           ) : (
@@ -487,7 +530,7 @@ export default function ShiftReportsSection() {
               size={15}
             />
             <Text style={[styles.fabText, { color: palette.text }]}>
-              {activeSection ? SECTION_LABELS[activeSection] : 'Secciones'}
+              {activeSection ? sectionLabels[activeSection] : isEn ? 'Sections' : 'Secciones'}
             </Text>
           </PressScale>
         </View>

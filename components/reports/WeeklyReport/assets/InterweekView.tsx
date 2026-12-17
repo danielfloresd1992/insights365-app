@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import Colors from '@/constants/Colors'
 import { useColorScheme } from '@/components/useColorScheme'
+import { useLanguage } from '@/libs/i18n'
 import { buildMatrix, changeBetween, sortRows, type LocalWeeks, type Sort } from '../hook/interweekMatrix'
 import { combine, formatMetric, isoWeekOf, METRICS, trendOf, type MetricId, type Summary } from '../hook/weekData'
 
@@ -14,19 +15,28 @@ import { combine, formatMetric, isoWeekOf, METRICS, trendOf, type MetricId, type
  *    estable) y total combinado.
  */
 
-const METRIC_LABEL: Record<MetricId, string> = {
-  rotaciones: 'Rotaciones',
-  pct1ra: '1.ª atención',
-  pctLimpieza: 'Limpieza',
-  procesos: 'Procesos',
-  pctPrep: 'Preparación',
-  devoluciones: 'Devoluciones',
+const METRIC_LABEL: Record<'es' | 'en', Record<MetricId, string>> = {
+  es: {
+    rotaciones: 'Rotaciones',
+    pct1ra: '1.ª atención',
+    pctLimpieza: 'Limpieza',
+    procesos: 'Procesos',
+    pctPrep: 'Preparación',
+    devoluciones: 'Devoluciones',
+  },
+  en: {
+    rotaciones: 'Rotations',
+    pct1ra: '1st attention',
+    pctLimpieza: 'Cleaning',
+    procesos: 'Processes',
+    pctPrep: 'Preparation',
+    devoluciones: 'Returns',
+  },
 }
 
 const TREND_LABEL = {
-  up: 'al alza',
-  down: 'a la baja',
-  flat: 'estable',
+  es: { up: 'al alza', down: 'a la baja', flat: 'estable' },
+  en: { up: 'trending up', down: 'trending down', flat: 'steady' },
 } as const
 
 function MiniBars({ values, min, max }: { values: (number | null)[]; min: number; max: number }) {
@@ -76,13 +86,15 @@ export default function InterweekView({
 }) {
   const scheme = useColorScheme()
   const palette = Colors[scheme]
+  const lang = useLanguage()
+  const isEn = lang === 'en'
   const [metricId, setMetricId] = useState<MetricId>('rotaciones')
   const weekNums = useMemo(() => mondays.map(monday => isoWeekOf(monday).week), [mondays])
 
   const matrix = useMemo(() => buildMatrix(allLocals), [allLocals])
   const selectedIndex = METRICS.findIndex(metric => metric.id === metricId)
   const sort: Sort = { by: metricId, bestFirst: true }
-  const sortedRows = useMemo(() => sortRows(matrix.rows, sort, 'es'), [matrix.rows, metricId]) // eslint-disable-line react-hooks/exhaustive-deps
+  const sortedRows = useMemo(() => sortRows(matrix.rows, sort, lang), [matrix.rows, metricId, lang]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const presentSingle = singleSummaries.filter((summary): summary is Summary => summary !== null)
   const combinedSingle = presentSingle.length > 0 ? combine(presentSingle) : null
@@ -99,7 +111,7 @@ export default function InterweekView({
             ]}
           >
             <Text style={[styles.scopeText, { color: scope === 'all' ? palette.text : palette.muted }]}>
-              Todos mis locales
+              {isEn ? 'All my locations' : 'Todos mis locales'}
             </Text>
           </Pressable>
           <Pressable
@@ -110,7 +122,7 @@ export default function InterweekView({
             ]}
           >
             <Text style={[styles.scopeText, { color: scope === 'one' ? palette.text : palette.muted }]}>
-              Un local
+              {isEn ? 'Single location' : 'Un local'}
             </Text>
           </Pressable>
         </View>
@@ -119,7 +131,9 @@ export default function InterweekView({
       {scope === 'all' && canShowAll ? (
         <>
           <Text style={[styles.caption, { color: palette.muted }]}>
-            Semanas {weekNums[0]} a {weekNums[weekNums.length - 1]} · elige un indicador para ordenar tus locales.
+            {isEn
+              ? `Weeks ${weekNums[0]} to ${weekNums[weekNums.length - 1]} · pick a metric to rank your locations.`
+              : `Semanas ${weekNums[0]} a ${weekNums[weekNums.length - 1]} · elige un indicador para ordenar tus locales.`}
           </Text>
 
           {/* 6 fichas resumen del conjunto */}
@@ -141,12 +155,12 @@ export default function InterweekView({
                     },
                   ]}
                 >
-                  <Text style={[styles.tileLabel, { color: palette.muted }]}>{METRIC_LABEL[tile.metric.id]}</Text>
+                  <Text style={[styles.tileLabel, { color: palette.muted }]}>{METRIC_LABEL[lang][tile.metric.id]}</Text>
                   <Text style={[styles.tileVal, { color: palette.text }]}>
-                    {formatMetric(tile.last, tile.metric.kind, 'es')}
+                    {formatMetric(tile.last, tile.metric.kind, lang)}
                   </Text>
                   <Text style={[styles.tileSub, { color: deltaColor }]}>
-                    {tile.better} mejor · {tile.worse} peor
+                    {isEn ? `${tile.better} better · ${tile.worse} worse` : `${tile.better} mejor · ${tile.worse} peor`}
                   </Text>
                 </Pressable>
               )
@@ -156,7 +170,7 @@ export default function InterweekView({
           {/* Lista ordenada de locales con sus 4 semanas */}
           <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.line }]}>
             <Text style={[styles.cardTitle, { color: palette.text }]}>
-              {METRIC_LABEL[metricId]} · sem. {weekNums[0]}–{weekNums[weekNums.length - 1]}
+              {METRIC_LABEL[lang][metricId]} · {isEn ? 'wk.' : 'sem.'} {weekNums[0]}–{weekNums[weekNums.length - 1]}
             </Text>
             <View style={styles.rowsList}>
               {sortedRows.map(row => {
@@ -171,18 +185,24 @@ export default function InterweekView({
                         {row.name}
                       </Text>
                       <Text style={[styles.matrixTally, { color: palette.muted }]}>
-                        {row.compared > 0 ? `${row.better} mejor · ${row.worse} peor` : 'sin semana anterior'}
+                        {row.compared > 0
+                          ? isEn
+                            ? `${row.better} better · ${row.worse} worse`
+                            : `${row.better} mejor · ${row.worse} peor`
+                          : isEn
+                            ? 'no previous week'
+                            : 'sin semana anterior'}
                       </Text>
                     </View>
                     <MiniBars values={cell.values} min={range.min} max={range.max} />
                     <View style={styles.matrixRight}>
                       <Text style={[styles.matrixVal, { color: cell.best ? palette.liveText : palette.text }]}>
-                        {formatMetric(cell.last, cell.metric.kind, 'es')}
+                        {formatMetric(cell.last, cell.metric.kind, lang)}
                       </Text>
                       {cell.change && cell.change.direction !== 'flat' ? (
                         <Text style={[styles.matrixDiff, { color: deltaColor }]}>
                           {cell.change.diff > 0 ? '+' : ''}
-                          {new Intl.NumberFormat('es', { maximumFractionDigits: 1 }).format(cell.change.diff)}
+                          {new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(cell.change.diff)}
                         </Text>
                       ) : null}
                     </View>
@@ -196,7 +216,9 @@ export default function InterweekView({
         /* Modo Un local */
         <View style={styles.singleWrap}>
           <Text style={[styles.caption, { color: palette.muted }]}>
-            {singleName} · semanas {weekNums[0]} a {weekNums[weekNums.length - 1]} (las cuentas se suman; los % se recalculan).
+            {isEn
+              ? `${singleName} · weeks ${weekNums[0]} to ${weekNums[weekNums.length - 1]} (counts are summed; % recalculated).`
+              : `${singleName} · semanas ${weekNums[0]} a ${weekNums[weekNums.length - 1]} (las cuentas se suman; los % se recalculan).`}
           </Text>
 
           {METRICS.map(metric => {
@@ -212,22 +234,28 @@ export default function InterweekView({
             return (
               <View key={metric.id} style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.line }]}>
                 <View style={styles.singleHead}>
-                  <Text style={[styles.cardTitle, { color: palette.text }]}>{METRIC_LABEL[metric.id]}</Text>
-                  <Text style={[styles.singleVal, { color: palette.text }]}>{formatMetric(last, metric.kind, 'es')}</Text>
+                  <Text style={[styles.cardTitle, { color: palette.text }]}>{METRIC_LABEL[lang][metric.id]}</Text>
+                  <Text style={[styles.singleVal, { color: palette.text }]}>{formatMetric(last, metric.kind, lang)}</Text>
                 </View>
 
                 <View style={styles.singleMeta}>
                   {change ? (
                     <Text style={[styles.metaChipText, { color: deltaColor }]}>
                       {change.direction === 'flat'
-                        ? 'Sin cambio vs anterior'
-                        : `${change.diff > 0 ? '+' : ''}${new Intl.NumberFormat('es', { maximumFractionDigits: 1 }).format(change.diff)}${metric.kind === 'percent' ? ' pts' : ''} vs sem. ${weekNums[weekNums.length - 2]}`}
+                        ? isEn
+                          ? 'No change vs previous'
+                          : 'Sin cambio vs anterior'
+                        : `${change.diff > 0 ? '+' : ''}${new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(change.diff)}${metric.kind === 'percent' ? ' pts' : ''} ${isEn ? 'vs wk.' : 'vs sem.'} ${weekNums[weekNums.length - 2]}`}
                     </Text>
                   ) : (
-                    <Text style={[styles.metaChipText, { color: palette.muted }]}>Sin semana anterior</Text>
+                    <Text style={[styles.metaChipText, { color: palette.muted }]}>
+                      {isEn ? 'No previous week' : 'Sin semana anterior'}
+                    </Text>
                   )}
                   {trend ? (
-                    <Text style={[styles.metaChipText, { color: palette.muted }]}>· Tendencia {TREND_LABEL[trend]}</Text>
+                    <Text style={[styles.metaChipText, { color: palette.muted }]}>
+                      · {isEn ? TREND_LABEL.en[trend] : `Tendencia ${TREND_LABEL.es[trend]}`}
+                    </Text>
                   ) : null}
                 </View>
 
@@ -243,16 +271,18 @@ export default function InterweekView({
                         },
                       ]}
                     >
-                      <Text style={[styles.weekCellHead, { color: palette.muted }]}>Sem. {num}</Text>
+                      <Text style={[styles.weekCellHead, { color: palette.muted }]}>
+                        {isEn ? `Wk. ${num}` : `Sem. ${num}`}
+                      </Text>
                       <Text style={[styles.weekCellVal, { color: palette.text }]}>
-                        {formatMetric(values[idx], metric.kind, 'es')}
+                        {formatMetric(values[idx], metric.kind, lang)}
                       </Text>
                     </View>
                   ))}
                   <View style={[styles.weekCell, { backgroundColor: palette.ctl, borderColor: palette.ring }]}>
                     <Text style={[styles.weekCellHead, { color: palette.muted }]}>Total</Text>
                     <Text style={[styles.weekCellVal, { color: palette.text }]}>
-                      {formatMetric(totalVal, metric.kind, 'es')}
+                      {formatMetric(totalVal, metric.kind, lang)}
                     </Text>
                   </View>
                 </View>

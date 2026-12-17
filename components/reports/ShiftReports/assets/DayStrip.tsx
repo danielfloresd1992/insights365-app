@@ -2,6 +2,7 @@ import { type ComponentRef, useEffect, useRef } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import Colors from '@/constants/Colors'
 import { useColorScheme } from '@/components/useColorScheme'
+import { useLanguage } from '@/libs/i18n'
 import type { DayRow } from '../hook/shiftData'
 
 /*  TIRA COMPACTA DE DÍAS DEL MES (Propuesta B)
@@ -19,14 +20,15 @@ type DayStripProps = {
 const ITEM_WIDTH = 44
 const ITEM_GAP = 6
 
-function shortWeekday(iso: string): string {
+function shortWeekday(iso: string, lang: 'es' | 'en'): string {
   const date = new Date(`${iso}T12:00:00Z`)
-  return new Intl.DateTimeFormat('es', { weekday: 'short', timeZone: 'UTC' }).format(date).replace('.', '').toUpperCase()
+  return new Intl.DateTimeFormat(lang, { weekday: 'short', timeZone: 'UTC' }).format(date).replace('.', '').toUpperCase()
 }
 
 export default function DayStrip({ rows, selectedDate, onSelect }: DayStripProps) {
   const scheme = useColorScheme()
   const palette = Colors[scheme]
+  const lang = useLanguage()
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null)
 
   useEffect(() => {
@@ -68,7 +70,7 @@ export default function DayStrip({ rows, selectedDate, onSelect }: DayStripProps
             ]}
           >
             <Text style={[styles.weekday, { color: selected ? '#2f2a1e' : palette.muted }]}>
-              {shortWeekday(day.date)}
+              {shortWeekday(day.date, lang)}
             </Text>
             <Text style={[styles.dayNum, { color: selected ? '#2f2a1e' : palette.text }]}>{dayNum}</Text>
             <View style={styles.dots}>

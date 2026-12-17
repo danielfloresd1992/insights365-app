@@ -3,6 +3,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SymbolView } from 'expo-symbols'
 import Colors from '@/constants/Colors'
 import { useColorScheme } from '@/components/useColorScheme'
+import { useLanguage } from '@/libs/i18n'
 import type { SheetSection } from '../hook/sheetModel'
 
 /*  HOJA INFERIOR DE SECCIONES DEL INFORME
@@ -11,15 +12,28 @@ import type { SheetSection } from '../hook/sheetModel'
  *  derecha, liberando espacio vertical permanente para leer el reporte.
  */
 
-export const SECTION_LABELS: Record<SheetSection, string> = {
-  cover: 'Portada',
-  summary: 'Resumen',
-  firstAttention: '1.ª atención',
-  prep: 'Preparación',
-  cleaning: 'Limpieza',
-  touches: 'Toques',
-  novelties: 'Novedades',
+export const SECTION_LABELS_I18N: Record<'es' | 'en', Record<SheetSection, string>> = {
+  es: {
+    cover: 'Portada',
+    summary: 'Resumen',
+    firstAttention: '1.ª atención',
+    prep: 'Preparación',
+    cleaning: 'Limpieza',
+    touches: 'Toques',
+    novelties: 'Novedades',
+  },
+  en: {
+    cover: 'Cover',
+    summary: 'Summary',
+    firstAttention: '1st attention',
+    prep: 'Preparation',
+    cleaning: 'Cleaning',
+    touches: 'Touches',
+    novelties: 'Novelties',
+  },
 }
+
+export const SECTION_LABELS = SECTION_LABELS_I18N.es
 
 type SectionsSheetModalProps = {
   visible: boolean
@@ -41,6 +55,9 @@ export default function SectionsSheetModal({
   const scheme = useColorScheme()
   const palette = Colors[scheme]
   const insets = useSafeAreaInsets()
+  const lang = useLanguage()
+  const isEn = lang === 'en'
+  const labels = SECTION_LABELS_I18N[lang]
 
   return (
     <Modal visible={visible} animationType='slide' transparent onRequestClose={onClose}>
@@ -58,8 +75,8 @@ export default function SectionsSheetModal({
         >
           <View style={[styles.grabber, { backgroundColor: palette.ring }]} />
           <View style={styles.header}>
-            <Text style={[styles.title, { color: palette.text }]}>Secciones del informe</Text>
-            <Pressable accessibilityRole='button' accessibilityLabel='Cerrar' onPress={onClose} style={styles.closeBtn}>
+            <Text style={[styles.title, { color: palette.text }]}>{isEn ? 'Report sections' : 'Secciones del informe'}</Text>
+            <Pressable accessibilityRole='button' accessibilityLabel={isEn ? 'Close' : 'Cerrar'} onPress={onClose} style={styles.closeBtn}>
               <SymbolView name={{ ios: 'xmark', android: 'close', web: 'close' }} tintColor={palette.muted} size={18} />
             </Pressable>
           </View>
@@ -74,7 +91,9 @@ export default function SectionsSheetModal({
                   : { backgroundColor: palette.ctl, borderColor: palette.line },
               ]}
             >
-              <Text style={[styles.chipLabel, { color: activeSection === null ? '#2f2a1e' : palette.text }]}>Todo</Text>
+              <Text style={[styles.chipLabel, { color: activeSection === null ? '#2f2a1e' : palette.text }]}>
+                {isEn ? 'All' : 'Todo'}
+              </Text>
               <Text style={[styles.chipCount, { color: activeSection === null ? '#0d2a06' : palette.muted }]}>{totalCount}</Text>
             </Pressable>
 
@@ -92,7 +111,7 @@ export default function SectionsSheetModal({
                   ]}
                 >
                   <Text style={[styles.chipLabel, { color: on ? '#2f2a1e' : palette.text }]} numberOfLines={1}>
-                    {SECTION_LABELS[entry.section]}
+                    {labels[entry.section]}
                   </Text>
                   <Text style={[styles.chipCount, { color: on ? '#0d2a06' : palette.muted }]}>{entry.count}</Text>
                 </Pressable>

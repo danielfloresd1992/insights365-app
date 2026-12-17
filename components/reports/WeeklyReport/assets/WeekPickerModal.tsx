@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SymbolView } from 'expo-symbols'
 import Colors from '@/constants/Colors'
 import { useColorScheme } from '@/components/useColorScheme'
+import { useLanguage } from '@/libs/i18n'
 import { addWeeks, isoWeekOf, mondayOf, weekRangeLabel, weeksOfYear } from '../hook/weekData'
 
 /*  SELECTOR DE SEMANA ISO DEL AÑO
@@ -23,6 +24,8 @@ export default function WeekPickerModal({ visible, selectedMonday, onSelect, onC
   const scheme = useColorScheme()
   const palette = Colors[scheme]
   const insets = useSafeAreaInsets()
+  const lang = useLanguage()
+  const isEn = lang === 'en'
   const currentMonday = useMemo(() => mondayOf(new Date()), [])
   const lastClosedMonday = useMemo(() => addWeeks(currentMonday, -1), [currentMonday])
   const currentYear = isoWeekOf(currentMonday).year
@@ -50,8 +53,8 @@ export default function WeekPickerModal({ visible, selectedMonday, onSelect, onC
         >
           <View style={[styles.grabber, { backgroundColor: palette.ring }]} />
           <View style={styles.header}>
-            <Text style={[styles.title, { color: palette.text }]}>Elegir semana</Text>
-            <Pressable accessibilityRole='button' accessibilityLabel='Cerrar' onPress={onClose} style={styles.closeBtn}>
+            <Text style={[styles.title, { color: palette.text }]}>{isEn ? 'Select week' : 'Elegir semana'}</Text>
+            <Pressable accessibilityRole='button' accessibilityLabel={isEn ? 'Close' : 'Cerrar'} onPress={onClose} style={styles.closeBtn}>
               <SymbolView name={{ ios: 'xmark', android: 'close', web: 'close' }} tintColor={palette.muted} size={18} />
             </Pressable>
           </View>
@@ -61,13 +64,17 @@ export default function WeekPickerModal({ visible, selectedMonday, onSelect, onC
               onPress={() => onSelect(lastClosedMonday)}
               style={[styles.quickBtn, { backgroundColor: palette.ctl, borderColor: palette.line }]}
             >
-              <Text style={[styles.quickText, { color: palette.text }]}>Última cerrada</Text>
+              <Text style={[styles.quickText, { color: palette.text }]}>
+                {isEn ? 'Last closed' : 'Última cerrada'}
+              </Text>
             </Pressable>
             <Pressable
               onPress={() => onSelect(currentMonday)}
               style={[styles.quickBtn, { backgroundColor: palette.ctl, borderColor: '#d9a441' }]}
             >
-              <Text style={[styles.quickText, { color: palette.text }]}>Semana en curso</Text>
+              <Text style={[styles.quickText, { color: palette.text }]}>
+                {isEn ? 'Current week' : 'Semana en curso'}
+              </Text>
             </Pressable>
           </View>
 
@@ -103,10 +110,12 @@ export default function WeekPickerModal({ visible, selectedMonday, onSelect, onC
                     },
                   ]}
                 >
-                  <Text style={[styles.weekNum, { color: palette.text }]}>Semana {info.week}</Text>
+                  <Text style={[styles.weekNum, { color: palette.text }]}>
+                    {isEn ? `Week ${info.week}` : `Semana ${info.week}`}
+                  </Text>
                   <Text style={[styles.weekRange, { color: palette.muted }]}>
-                    {weekRangeLabel(monday, 'es')}
-                    {isCurrent ? ' · en curso' : ''}
+                    {weekRangeLabel(monday, lang)}
+                    {isCurrent ? (isEn ? ' · in progress' : ' · en curso') : ''}
                   </Text>
                 </Pressable>
               )

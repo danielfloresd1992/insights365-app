@@ -5,6 +5,7 @@ import AccountButton from '@/components/AccountButton'
 import Colors from '@/constants/Colors'
 import { useColorScheme } from '@/components/useColorScheme'
 import { hapticSelection } from '@/libs/haptics'
+import { useLanguage } from '@/libs/i18n'
 import { useAppSelector } from '@/store/hooks'
 import ShiftReportsSection from './ShiftReports/ShiftReportsSection'
 import WeeklyReportSection from './WeeklyReport/WeeklyReportSection'
@@ -22,6 +23,8 @@ export default function ReportsPager() {
   const scheme = useColorScheme()
   const palette = Colors[scheme]
   const insets = useSafeAreaInsets()
+  const lang = useLanguage()
+  const isEn = lang === 'en'
   const [activeTab, setActiveTab] = useState<ReportTab>('shift')
   const [visitedWeekly, setVisitedWeekly] = useState(false)
   const reportFocus = useAppSelector(state => state.reportFocus.target)
@@ -52,7 +55,7 @@ export default function ReportsPager() {
             ]}
           >
             <Text style={[styles.segText, { color: activeTab === 'shift' ? palette.text : palette.muted }]}>
-              Por turno
+              {isEn ? 'By shift' : 'Por turno'}
             </Text>
           </Pressable>
           <Pressable
@@ -65,7 +68,7 @@ export default function ReportsPager() {
             ]}
           >
             <Text style={[styles.segText, { color: activeTab === 'weekly' ? palette.text : palette.muted }]}>
-              Semanal
+              {isEn ? 'Weekly' : 'Semanal'}
             </Text>
           </Pressable>
         </View>

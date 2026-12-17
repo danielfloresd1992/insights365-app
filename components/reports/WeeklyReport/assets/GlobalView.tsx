@@ -2,17 +2,28 @@ import { useMemo, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import Colors from '@/constants/Colors'
 import { useColorScheme } from '@/components/useColorScheme'
+import { useLanguage } from '@/libs/i18n'
 import { combine, formatMetric, METRICS, type MetricId, type Summary } from '../hook/weekData'
 
 /*  VISTA «GLOBAL» (todos los locales activos en una semana, en ranking por indicador) */
 
-const METRIC_LABEL: Record<MetricId, string> = {
-  rotaciones: 'Rotaciones',
-  pct1ra: '1.ª atención',
-  pctLimpieza: 'Limpieza',
-  procesos: 'Procesos',
-  pctPrep: 'Preparación',
-  devoluciones: 'Devoluciones',
+const METRIC_LABEL: Record<'es' | 'en', Record<MetricId, string>> = {
+  es: {
+    rotaciones: 'Rotaciones',
+    pct1ra: '1.ª atención',
+    pctLimpieza: 'Limpieza',
+    procesos: 'Procesos',
+    pctPrep: 'Preparación',
+    devoluciones: 'Devoluciones',
+  },
+  en: {
+    rotaciones: 'Rotations',
+    pct1ra: '1st attention',
+    pctLimpieza: 'Cleaning',
+    procesos: 'Processes',
+    pctPrep: 'Preparation',
+    devoluciones: 'Returns',
+  },
 }
 
 export type GlobalRow = {
@@ -25,6 +36,8 @@ export type GlobalRow = {
 export default function GlobalView({ rows }: { rows: GlobalRow[] }) {
   const scheme = useColorScheme()
   const palette = Colors[scheme]
+  const lang = useLanguage()
+  const isEn = lang === 'en'
   const [metricId, setMetricId] = useState<MetricId>('rotaciones')
 
   const metric = METRICS.find(entry => entry.id === metricId) ?? METRICS[0]
@@ -38,10 +51,10 @@ export default function GlobalView({ rows }: { rows: GlobalRow[] }) {
     return [...rows].sort((first, second) => {
       const valA = first.summary ? metric.value(first.summary) : null
       const valB = second.summary ? metric.value(second.summary) : null
-      if (valA === null || valB === null) return valA === valB ? first.name.localeCompare(second.name, 'es') : valA === null ? 1 : -1
+      if (valA === null || valB === null) return valA === valB ? first.name.localeCompare(second.name, lang) : valA === null ? 1 : -1
       return metric.better === 'higher' ? valB - valA : valA - valB
     })
-  }, [rows, metric])
+  }, [rows, metric, lang])
 
   const maxVal = useMemo(() => {
     const nums = ranked
@@ -66,7 +79,7 @@ export default function GlobalView({ rows }: { rows: GlobalRow[] }) {
                   : { backgroundColor: palette.surface, borderColor: palette.ring },
               ]}
             >
-              <Text style={[styles.chipText, { color: active ? '#2f2a1e' : palette.text }]}>{METRIC_LABEL[entry.id]}</Text>
+              <Text style={[styles.chipText, { color: active ? '#2f2a1e' : palette.text }]}>{METRIC_LABEL[lang][entry.id]}</Text>
             </Pressable>
           )
         })}
@@ -74,18 +87,28 @@ export default function GlobalView({ rows }: { rows: GlobalRow[] }) {
 
       {totalSummary ? (
         <View style={[styles.totalCard, { backgroundColor: palette.ctl, borderColor: palette.line }]}>
-          <Text style={[styles.totalLabel, { color: palette.muted }]}>TODOS JUNTOS · {METRIC_LABEL[metricId].toUpperCase()}</Text>
+          <Text style={[styles.totalLabel, { color: palette.muted }]}>
+            {isEn ? 'ALL TOGETHER' : 'TODOS JUNTOS'} · {METRIC_LABEL[lang][metricId].toUpperCase()}
+          </Text>
           <Text style={[styles.totalValue, { color: palette.text }]}>
-            {formatMetric(metric.value(totalSummary), metric.kind, 'es')}
+            {formatMetric(metric.value(totalSummary), metric.kind, lang)}
           </Text>
           <Text style={[styles.totalHint, { color: palette.muted }]}>
-            {metric.better === 'lower' ? 'Del mejor al peor: aquí menos es mejor.' : 'Del mayor al menor.'}
+            {metric.better === 'lower'
+              ? isEn
+                ? 'Best to worst: lower is better here.'
+                : 'Del mejor al peor: aquí menos es mejor.'
+              : isEn
+                ? 'Highest to lowest.'
+                : 'Del mayor al menor.'}
           </Text>
         </View>
       ) : null}
 
       <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.line }]}>
-        <Text style={[styles.cardTitle, { color: palette.text }]}>Locales · {METRIC_LABEL[metricId]}</Text>
+        <Text style={[styles.cardTitle, { color: palette.text }]}>
+          {isEn ? 'Locations' : 'Locales'} · {METRIC_LABEL[lang][metricId]}
+        </Text>
         <View style={styles.list}>
           {ranked.map((row, index) => {
             const val = row.summary ? metric.value(row.summary) : null
@@ -107,7 +130,7 @@ export default function GlobalView({ rows }: { rows: GlobalRow[] }) {
                     ) : null}
                   </View>
                   <Text style={[styles.rankVal, { color: palette.text }]}>
-                    {formatMetric(val, metric.kind, 'es')}
+                    {formatMetric(val, metric.kind, lang)}
                   </Text>
                 </View>
                 <View style={[styles.barTrack, { backgroundColor: palette.ctl }]}>

@@ -5,6 +5,7 @@ import { SymbolView } from 'expo-symbols'
 import type { FullEstablishment } from '@/ajax/establishments.ajax'
 import Colors from '@/constants/Colors'
 import { useColorScheme } from '@/components/useColorScheme'
+import { useLanguage } from '@/libs/i18n'
 
 /*  SELECTOR DE LOCAL CON BUSCADOR Y AGRUPADO POR FRANQUICIA
  *
@@ -29,6 +30,8 @@ export default function EstablishmentModal({
   const scheme = useColorScheme()
   const palette = Colors[scheme]
   const insets = useSafeAreaInsets()
+  const lang = useLanguage()
+  const isEn = lang === 'en'
   const [query, setQuery] = useState('')
 
   const groups = useMemo(() => {
@@ -43,13 +46,13 @@ export default function EstablishmentModal({
 
     const map = new Map<string, FullEstablishment[]>()
     for (const item of filtered) {
-      const group = item.franchiseName?.trim() || 'Sin franquicia'
+      const group = item.franchiseName?.trim() || (isEn ? 'No franchise' : 'Sin franquicia')
       const list = map.get(group) ?? []
       list.push(item)
       map.set(group, list)
     }
-    return [...map.entries()].sort((first, second) => first[0].localeCompare(second[0], 'es'))
-  }, [establishments, query])
+    return [...map.entries()].sort((first, second) => first[0].localeCompare(second[0], lang))
+  }, [establishments, query, isEn, lang])
 
   return (
     <Modal visible={visible} animationType='slide' transparent onRequestClose={onClose}>
@@ -67,8 +70,8 @@ export default function EstablishmentModal({
         >
           <View style={[styles.grabber, { backgroundColor: palette.ring }]} />
           <View style={styles.header}>
-            <Text style={[styles.title, { color: palette.text }]}>Elegir local</Text>
-            <Pressable accessibilityRole='button' accessibilityLabel='Cerrar' onPress={onClose} style={styles.closeBtn}>
+            <Text style={[styles.title, { color: palette.text }]}>{isEn ? 'Select location' : 'Elegir local'}</Text>
+            <Pressable accessibilityRole='button' accessibilityLabel={isEn ? 'Close' : 'Cerrar'} onPress={onClose} style={styles.closeBtn}>
               <SymbolView name={{ ios: 'xmark', android: 'close', web: 'close' }} tintColor={palette.muted} size={18} />
             </Pressable>
           </View>
@@ -79,7 +82,7 @@ export default function EstablishmentModal({
               <TextInput
                 value={query}
                 onChangeText={setQuery}
-                placeholder='Buscar local o franquicia'
+                placeholder={isEn ? 'Search location or franchise' : 'Buscar local o franquicia'}
                 placeholderTextColor={palette.muted}
                 style={[styles.searchInput, { color: palette.text }]}
               />
@@ -88,7 +91,9 @@ export default function EstablishmentModal({
 
           <ScrollView style={styles.list} contentContainerStyle={styles.listContent} keyboardShouldPersistTaps='handled'>
             {groups.length === 0 ? (
-              <Text style={[styles.noMatch, { color: palette.muted }]}>Ningún local con «{query}».</Text>
+              <Text style={[styles.noMatch, { color: palette.muted }]}>
+                {isEn ? `No locations matching "${query}".` : `Ningún local con «${query}».`}
+              </Text>
             ) : (
               groups.map(([franchise, items]) => (
                 <View key={franchise} style={styles.group}>
@@ -113,7 +118,7 @@ export default function EstablishmentModal({
                           {item.name}
                         </Text>
                         {!item.isActive ? (
-                          <Text style={[styles.inactiveTag, { color: palette.muted }]}>Inactivo</Text>
+                          <Text style={[styles.inactiveTag, { color: palette.muted }]}>{isEn ? 'Inactive' : 'Inactivo'}</Text>
                         ) : active ? (
                           <SymbolView name={{ ios: 'checkmark', android: 'check', web: 'check' }} tintColor={palette.tint} size={16} />
                         ) : null}

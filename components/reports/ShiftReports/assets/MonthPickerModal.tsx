@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SymbolView } from 'expo-symbols'
 import Colors from '@/constants/Colors'
 import { useColorScheme } from '@/components/useColorScheme'
+import { useLanguage } from '@/libs/i18n'
 
 /*  SELECTOR DE MES EN BOTTOM SHEET
  *
@@ -11,7 +12,10 @@ import { useColorScheme } from '@/components/useColorScheme'
  *  mes hasta el mes en curso.
  */
 
-const MONTHS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic']
+const MONTHS = {
+  es: ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'],
+  en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+} as const
 
 type MonthPickerModalProps = {
   visible: boolean
@@ -31,6 +35,8 @@ export default function MonthPickerModal({
   const scheme = useColorScheme()
   const palette = Colors[scheme]
   const insets = useSafeAreaInsets()
+  const lang = useLanguage()
+  const isEn = lang === 'en'
   const maxYear = Number(maxMonth.slice(0, 4))
   const [year, setYear] = useState(() => Number(selectedMonth.slice(0, 4)))
 
@@ -50,8 +56,8 @@ export default function MonthPickerModal({
         >
           <View style={[styles.grabber, { backgroundColor: palette.ring }]} />
           <View style={styles.header}>
-            <Text style={[styles.title, { color: palette.text }]}>Elegir mes</Text>
-            <Pressable accessibilityRole='button' accessibilityLabel='Cerrar' onPress={onClose} style={styles.closeBtn}>
+            <Text style={[styles.title, { color: palette.text }]}>{isEn ? 'Select month' : 'Elegir mes'}</Text>
+            <Pressable accessibilityRole='button' accessibilityLabel={isEn ? 'Close' : 'Cerrar'} onPress={onClose} style={styles.closeBtn}>
               <SymbolView name={{ ios: 'xmark', android: 'close', web: 'close' }} tintColor={palette.muted} size={18} />
             </Pressable>
           </View>
@@ -72,7 +78,7 @@ export default function MonthPickerModal({
           </View>
 
           <View style={styles.grid}>
-            {MONTHS.map((label, index) => {
+            {MONTHS[lang].map((label, index) => {
               const value = `${year}-${String(index + 1).padStart(2, '0')}`
               const future = value > maxMonth
               const active = value === selectedMonth

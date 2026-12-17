@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native'
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated'
 import Colors from '@/constants/Colors'
 import { useColorScheme } from '@/components/useColorScheme'
+import { useLanguage } from '@/libs/i18n'
 
 /*  GRÁFICA DE BARRAS NATIVA POR DÍA Y TURNO
  *
@@ -51,6 +52,7 @@ function AnimatedBar({
 export default function BarChartRN({ title, note, items, dualShift }: BarChartRNProps) {
   const scheme = useColorScheme()
   const palette = Colors[scheme]
+  const isEn = useLanguage() === 'en'
   const dayColor = scheme === 'dark' ? '#2ea016' : '#1f9a08'
   const nightColor = scheme === 'dark' ? '#6485d6' : '#3b5fc4'
 
@@ -71,11 +73,11 @@ export default function BarChartRN({ title, note, items, dualShift }: BarChartRN
         <View style={styles.legend}>
           <View style={styles.legendItem}>
             <View style={[styles.legendDot, { backgroundColor: dayColor }]} />
-            <Text style={[styles.legendText, { color: palette.muted }]}>Diurno</Text>
+            <Text style={[styles.legendText, { color: palette.muted }]}>{isEn ? 'Day' : 'Diurno'}</Text>
           </View>
           <View style={styles.legendItem}>
             <View style={[styles.legendDot, { backgroundColor: nightColor }]} />
-            <Text style={[styles.legendText, { color: palette.muted }]}>Nocturno</Text>
+            <Text style={[styles.legendText, { color: palette.muted }]}>{isEn ? 'Night' : 'Nocturno'}</Text>
           </View>
         </View>
       ) : null}
@@ -88,7 +90,7 @@ export default function BarChartRN({ title, note, items, dualShift }: BarChartRN
           const delay = Math.min(idx, 6) * 45
 
           return (
-            <View key={item.label} style={styles.col}>
+            <View key={`${item.label}-${idx}`} style={styles.col}>
               <View style={styles.barsGroup}>
                 <View style={styles.barWrap}>
                   <Text style={[styles.barValue, { color: palette.muted }]}>

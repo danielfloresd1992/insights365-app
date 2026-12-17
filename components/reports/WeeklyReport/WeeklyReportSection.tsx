@@ -5,6 +5,7 @@ import { SymbolView } from 'expo-symbols'
 import Colors from '@/constants/Colors'
 import { useColorScheme } from '@/components/useColorScheme'
 import { hapticSelection } from '@/libs/haptics'
+import { useLanguage } from '@/libs/i18n'
 import { useAppDispatch, useAppSelector } from '@/store/hooks'
 import { loadEstablishments } from '@/store/slices/establishments.slice'
 import { signedOut } from '@/store/slices/session.slice'
@@ -28,15 +29,24 @@ import { addWeeks, isoWeekOf, mondayOf, summarize, weekRangeLabel } from './hook
 
 type WeeklySubView = 'semanal' | 'intersemanal' | 'global'
 
-const VIEWS: { id: WeeklySubView; label: string }[] = [
-  { id: 'semanal', label: 'Semanal' },
-  { id: 'intersemanal', label: 'Intersemanal' },
-  { id: 'global', label: 'Global' },
-]
+const VIEWS: Record<'es' | 'en', { id: WeeklySubView; label: string }[]> = {
+  es: [
+    { id: 'semanal', label: 'Semanal' },
+    { id: 'intersemanal', label: 'Intersemanal' },
+    { id: 'global', label: 'Global' },
+  ],
+  en: [
+    { id: 'semanal', label: 'Weekly' },
+    { id: 'intersemanal', label: 'Interweek' },
+    { id: 'global', label: 'Global' },
+  ],
+}
 
 export default function WeeklyReportSection({ enabled }: { enabled: boolean }) {
   const scheme = useColorScheme()
   const palette = Colors[scheme]
+  const lang = useLanguage()
+  const isEn = lang === 'en'
   const dispatch = useAppDispatch()
   const establishments = useAppSelector(state => state.establishments)
   const items = establishments.items
@@ -90,7 +100,7 @@ export default function WeeklyReportSection({ enabled }: { enabled: boolean }) {
   }, [sessionExpired, dispatch])
 
   const weekInfo = isoWeekOf(monday)
-  const rangeText = weekRangeLabel(monday, 'es')
+  const rangeText = weekRangeLabel(monday, lang)
   const canNextWeek = monday < currentMonday
   const isCurrentWeek = monday === currentMonday
 
@@ -137,25 +147,33 @@ export default function WeeklyReportSection({ enabled }: { enabled: boolean }) {
       {!available ? (
         establishments.status === 'failed' ? (
           <View style={[styles.errorCard, { backgroundColor: palette.dangerBg }]}>
-            <Text style={[styles.errorText, { color: palette.danger }]}>No se pudieron traer tus establecimientos.</Text>
+            <Text style={[styles.errorText, { color: palette.danger }]}>
+              {isEn ? 'Could not load your locations.' : 'No se pudieron traer tus establecimientos.'}
+            </Text>
             <Pressable
               onPress={() => void dispatch(loadEstablishments({ force: true }))}
               style={[styles.retryBtn, { backgroundColor: palette.surface, borderColor: palette.ring }]}
             >
-              <Text style={[styles.retryText, { color: palette.text }]}>Reintentar</Text>
+              <Text style={[styles.retryText, { color: palette.text }]}>{isEn ? 'Retry' : 'Reintentar'}</Text>
             </Pressable>
           </View>
         ) : (
           <View style={styles.centerBox}>
             <ActivityIndicator color={palette.tint} />
-            <Text style={[styles.mutedText, { color: palette.muted }]}>Cargando establecimientos…</Text>
+            <Text style={[styles.mutedText, { color: palette.muted }]}>
+              {isEn ? 'Loading locations…' : 'Cargando establecimientos…'}
+            </Text>
           </View>
         )
       ) : items.length === 0 ? (
         <View style={[styles.emptyCard, { backgroundColor: palette.ctl, borderColor: palette.line }]}>
-          <Text style={[styles.emptyTitle, { color: palette.text }]}>Tu cuenta aún no tiene establecimientos</Text>
+          <Text style={[styles.emptyTitle, { color: palette.text }]}>
+            {isEn ? 'Your account has no locations yet' : 'Tu cuenta aún no tiene establecimientos'}
+          </Text>
           <Text style={[styles.emptyDesc, { color: palette.muted }]}>
-            Cuando tu contacto de Jarvis365 los asocie a la cuenta, aquí verás sus reportes semanales.
+            {isEn
+              ? 'Once your Jarvis365 contact links them, weekly reports will appear here.'
+              : 'Cuando tu contacto de Jarvis365 los asocie a la cuenta, aquí verás sus reportes semanales.'}
           </Text>
         </View>
       ) : (
@@ -163,7 +181,7 @@ export default function WeeklyReportSection({ enabled }: { enabled: boolean }) {
           {/* Barra de mando: vistas + local + semana */}
           <View style={styles.controls}>
             <View style={[styles.subViewBar, { backgroundColor: palette.ctl, borderColor: palette.line }]}>
-              {VIEWS.map(view => {
+              {VIEWS[lang].map(view => {
                 const active = subView === view.id
                 return (
                   <Pressable
@@ -229,8 +247,8 @@ export default function WeeklyReportSection({ enabled }: { enabled: boolean }) {
               </Pressable>
               <Pressable onPress={() => { hapticSelection(); setWeekModalOpen(true) }} style={styles.weekCenter}>
                 <Text style={[styles.weekTitle, { color: palette.text }]}>
-                  Semana {weekInfo.week}
-                  {isCurrentWeek ? ' · en curso' : ''}
+                  {isEn ? `Week ${weekInfo.week}` : `Semana ${weekInfo.week}`}
+                  {isCurrentWeek ? (isEn ? ' · in progress' : ' · en curso') : ''}
                 </Text>
                 <Text style={[styles.weekRange, { color: palette.muted }]}>{rangeText}</Text>
               </Pressable>
@@ -256,8 +274,12 @@ export default function WeeklyReportSection({ enabled }: { enabled: boolean }) {
               <View style={styles.progressBody}>
                 <Text style={[styles.progressText, { color: palette.text }]}>
                   {subView === 'semanal'
-                    ? `Trayendo los informes de ${establishment?.name ?? 'tu local'}…`
-                    : `Trayendo semanas: ${done} de ${total}…`}
+                    ? isEn
+                      ? `Loading reports for ${establishment?.name ?? 'your location'}…`
+                      : `Trayendo los informes de ${establishment?.name ?? 'tu local'}…`
+                    : isEn
+                      ? `Loading weeks: ${done} of ${total}…`
+                      : `Trayendo semanas: ${done} de ${total}…`}
                 </Text>
                 <View style={[styles.progressTrack, { backgroundColor: palette.line }]}>
                   <View
@@ -277,16 +299,22 @@ export default function WeeklyReportSection({ enabled }: { enabled: boolean }) {
               {subView === 'semanal' ? (
                 mainLoad?.status === 'failed' ? (
                   <View style={[styles.errorCard, { backgroundColor: palette.dangerBg }]}>
-                    <Text style={[styles.errorText, { color: palette.danger }]}>No se pudieron traer los informes de esta semana.</Text>
+                    <Text style={[styles.errorText, { color: palette.danger }]}>
+                      {isEn ? 'Could not load reports for this week.' : 'No se pudieron traer los informes de esta semana.'}
+                    </Text>
                   </View>
                 ) : mainLoad?.report ? (
                   mainLoad.report.cobertura.encontrados === 0 ? (
                     <View style={[styles.emptyCard, { backgroundColor: palette.ctl, borderColor: palette.line }]}>
                       <Text style={[styles.emptyTitle, { color: palette.text }]}>
-                        {establishment?.name} no tiene informes entregados en la semana {weekInfo.week}.
+                        {isEn
+                          ? `${establishment?.name} has no reports delivered in week ${weekInfo.week}.`
+                          : `${establishment?.name} no tiene informes entregados en la semana ${weekInfo.week}.`}
                       </Text>
                       <Text style={[styles.emptyDesc, { color: palette.muted }]}>
-                        Prueba otra semana arriba o revisa en «Por turno» qué días llegaron.
+                        {isEn
+                          ? 'Try another week above or check "By shift" to see which days were delivered.'
+                          : 'Prueba otra semana arriba o revisa en «Por turno» qué días llegaron.'}
                       </Text>
                     </View>
                   ) : (
